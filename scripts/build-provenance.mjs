@@ -30,12 +30,22 @@ export async function sourceSnapshot(root) {
   const git = (...args) => spawnSync("git", ["-C", root, ...args], { encoding: "utf8" });
   const top = git("rev-parse", "--show-toplevel");
   const isRoot = top.status === 0 && resolve(top.stdout.trim()) === resolve(root);
-  const head = isRoot ? git("rev-parse", "HEAD") : null;
-  const status = isRoot ? git("status", "--porcelain") : null;
-  if (isRoot && (head.status !== 0 || status.status !== 0)) throw new Error("Cannot establish build Git identity");
+  // An extracted archive after git init can be exercised locally. Only a
+  // committed clean tree can identify a release. Read both in one snapshot.
+  let commit = null;
+  let dirty = true;
+  if (isRoot) {
+    const status = git("status", "--porcelain=v2", "--branch", "--untracked-files=normal");
+    const oid = status.stdout?.match(/^# branch\.oid ([a-f0-9]{40}|\(initial\))$/m)?.[1];
+    if (status.status !== 0 || !oid) throw new Error("Cannot establish build Git identity");
+    if (oid !== "(initial)") {
+      commit = oid;
+      dirty = status.stdout.split("\n").some(line => line && !line.startsWith("# "));
+    }
+  }
   return {
-    commit: head?.stdout.trim() ?? null,
-    dirty: status ? Boolean(status.stdout) : true,
+    commit,
+    dirty,
     inputs: digest(JSON.stringify(files)),
     files,
   };

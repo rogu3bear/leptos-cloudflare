@@ -167,18 +167,26 @@ Carry bookmarks across requests if the application needs sequential consistency.
 
 ### Creating a Database and Applying Migrations
 
-Local development needs only the [Quick Start](../README.md#quick-start-new-project).
-For a standalone release, check the selected account for the exact database name
-first. Create it only if absent and approved. Set `WORKER_NAME` and `D1_ID`
-from the verified target. Follow [deployment](#deployment) for recovery,
+Use the [Quick Start](../README.md#quick-start-new-project) for local development.
+For an authorized standalone release, select the account first and look up
+the exact application database name with `./scripts/wrangler.sh d1 list --json`.
+Check the name and UUID together. A lookup by name through `d1 info` can
+resolve the placeholder binding in the tracked file.
+
+If the database is absent and creation is approved, use the following example
+with the adopted name. Keep the tracked configuration unchanged.
+
+```sh
+./scripts/wrangler.sh d1 create leptos-cf-db --update-config=false
+./scripts/wrangler.sh d1 list --json
+```
+
+Require exactly one match in the fresh readback before setting `D1_ID`.
+Use the matching database name and verified Worker target to derive the
+ignored configuration. Follow [deployment](#deployment) for recovery,
 migration and release order.
 
 ```sh
-# Portable, non-governed Wrangler path
-./scripts/wrangler.sh d1 create leptos-cf-db --update-config=false
-
-# Read back the identity before deriving the ignored configuration.
-./scripts/wrangler.sh d1 info leptos-cf-db
 bun scripts/write-production-config.mjs --worker "$WORKER_NAME" --database leptos-cf-db --database-id "$D1_ID"
 ```
 

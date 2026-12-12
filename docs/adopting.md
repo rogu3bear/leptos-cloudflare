@@ -105,7 +105,8 @@ descriptors and supply `LEPTOS_ACCEPTANCE_BUILD_BUDGET_GB` from the caller's
 existing allowance; never clear inheritance or expand delegation in a child.
 
 For a cold-client transition check, capture the outgoing application's starting
-document from its built checkout. Use the route opened by your application
+document from its trusted built checkout. Capture uses that checkout’s compatibility
+date. The incoming gate still requires the new release date. Use the route opened by your application
 mutation check. Set the resulting path during the incoming gate. WebKit then
 loads the outgoing HTML and its CSP while fetching assets and submitting
 mutations against each incoming local runtime.

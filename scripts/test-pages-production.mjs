@@ -90,6 +90,13 @@ if (import.meta.main) {
     assert.equal(run("start").exitCode, 0);
     assert.equal(run("finish").exitCode, 0);
     await validateBuild(fixture);
+    assert.equal(Bun.spawnSync(["git", "init", "--quiet"], { cwd: fixture }).exitCode, 0);
+    assert.equal(run("start").exitCode, 0, "a source archive can build before its first commit");
+    assert.equal(run("finish").exitCode, 0);
+    const initial = await validateBuild(fixture);
+    assert.equal(initial.source.commit, null);
+    assert.equal(initial.source.dirty, true);
+    assert.equal(commandPlan(fixtureIdentity, initial.source).status, "qualification-only");
     await writeFile(join(fixture, "build.rs"), "new implicit build input");
     await assert.rejects(validateBuild(fixture), /source changed/);
     await rm(join(fixture, "build.rs"));

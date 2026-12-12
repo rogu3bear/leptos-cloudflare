@@ -27,7 +27,8 @@ No agent plugin, Cloudflare credential or cfctl installation is required locally
 Use GitHub's **Use this template** button to create your repository, then clone
 it. If you downloaded a source archive, extract it into a new directory and
 run `git init` there before bootstrap so the configuration ignore checks work.
-To try the reference source directly:
+You can build locally before the first commit. Release preparation requires a
+clean, committed project. To try the reference source directly:
 
 ```bash
 git clone https://github.com/rogu3bear/leptos-cloudflare.git my-app

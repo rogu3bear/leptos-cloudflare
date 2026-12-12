@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { mkdtemp, mkdir, readFile, readdir, rename, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
+import { workersTemplate } from "./cloudflare-config.mjs";
 import { fingerprintAssets } from "./hash-assets.mjs";
 import { requireBaseline, capturePrevious, saveBundle, restoreBundles } from "./hydration-history.mjs";
 
@@ -28,6 +29,14 @@ async function site(label) {
   return {root, manifest};
 }
 try {
+  const current = await readFile("wrangler.toml", "utf8");
+  const earlier = current.replace(/compatibility_date = ".+"/, 'compatibility_date = "2026-08-10"');
+  assert.throws(() => workersTemplate(earlier), /compatibility_date/);
+  const capture = { captureOutgoing: true };
+  assert.equal(workersTemplate(earlier, capture).compatibility_date, "2026-08-10");
+  assert.throws(() => workersTemplate(earlier.replace("2026-08-10", "2026-02-31"), capture), /compatibility_date/);
+  assert.throws(() => workersTemplate(earlier.replace('binding = "DB"', 'binding = "OTHER"'), capture), /DB binding/);
+
   const old = await site("old");
   const next = await site("next");
   await saveBundle(old.root, history, app);

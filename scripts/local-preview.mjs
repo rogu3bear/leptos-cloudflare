@@ -60,7 +60,8 @@ async function stopWorker(child, lifecycle) {
   }
 }
 
-export async function withLocalPreview({ root = process.cwd(), pages = false, migrate = false, readyPath = "/", pagesReleaseDirectory = null, wrapEntry = null }, use) {
+export async function withLocalPreview({ root = process.cwd(), pages = false, migrate = false, readyPath = "/", pagesReleaseDirectory = null, wrapEntry = null, captureOutgoing = false }, use) {
+  assert(!captureOutgoing || (!pages && !wrapEntry), "outgoing document capture requires the original Worker");
   assert(!pagesReleaseDirectory || pages, "a Pages release directory requires Pages mode");
   assert(!wrapEntry || !pages, "a wrapped test entry requires Workers mode");
   const pagesMode = pages;
@@ -104,7 +105,7 @@ export async function withLocalPreview({ root = process.cwd(), pages = false, mi
   if (!pagesReleaseDirectory) {
     const template = pagesMode
       ? pagesTemplate(await readFile(join(root, "pages/wrangler.toml"), "utf8"))
-      : workersTemplate(await readFile(join(root, "wrangler.toml"), "utf8"));
+      : workersTemplate(await readFile(join(root, "wrangler.toml"), "utf8"), { captureOutgoing });
     const config = [
       'name = "leptos-cf-boundary-test"',
       pagesMode ? `pages_build_output_dir = ${JSON.stringify(pagesOutput)}` : `main = ${JSON.stringify(mainEntrypoint)}`,

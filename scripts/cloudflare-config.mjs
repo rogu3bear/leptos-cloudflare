@@ -9,11 +9,17 @@ export const validName = value => typeof value === "string" && /^[a-z0-9](?:[a-z
 export const validDatabaseId = value => typeof value === "string" && value !== placeholderId
   && /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(value);
 
-function checkTemplate(config, pages) {
+function checkTemplate(config, pages, captureOutgoing = false) {
   const label = pages ? "Pages" : "Workers";
-  const expected = process.env.EXPECTED_COMPATIBILITY_DATE ?? "2026-12-08";
-  assert(/^\d{4}-\d{2}-\d{2}$/.test(expected) && new Date(expected).toISOString().startsWith(expected)
-    && config.compatibility_date === expected, `${label} compatibility_date must be ${expected}`);
+  const date = config.compatibility_date;
+  assert(typeof date === "string" && /^\d{4}-\d{2}-\d{2}$/.test(date)
+    && Number.isFinite(Date.parse(date)) && new Date(date).toISOString().slice(0, 10) === date,
+    `${label} requires a valid compatibility_date`);
+  // Only transition-document capture runs the outgoing site's own runtime.
+  if (!captureOutgoing) {
+    const expected = process.env.EXPECTED_COMPATIBILITY_DATE ?? "2026-12-08";
+    assert(date === expected, `${label} compatibility_date must be ${expected}`);
+  }
   assert(validName(config.name), `Invalid ${label} name`);
   assert(!["account_id", "route", "routes", "env"].some(key => Object.hasOwn(config, key)),
     `${label} template contains bound provider routing or environment`);
@@ -27,9 +33,9 @@ function checkTemplate(config, pages) {
     `Reconcile customized ${label} D1 binding before release`);
 }
 
-export function workersTemplate(source) {
+export function workersTemplate(source, { captureOutgoing = false } = {}) {
   const config = Bun.TOML.parse(source);
-  checkTemplate(config, false);
+  checkTemplate(config, false, captureOutgoing);
   assert(config.main === "build/_worker.js" && config.build?.command === "bash ./scripts/build-edge.sh"
     && !Object.hasOwn(config, "pages_build_output_dir"), "Workers must build and serve the generated entry");
   assert(config.assets?.binding === "ASSETS" && config.assets.directory === "./target/site"
