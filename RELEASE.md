@@ -22,7 +22,8 @@ the full local gate.
 ```
 
 The script requires cargo-audit and fails before compilation if it is absent.
-An audit failure propagates; there is no skipped-audit success path.
+The gate runs both `cargo audit` and `bun audit`. Both need current advisory
+data and either failure stops verification.
 
 The script executes the complete sequence, including the production-config, `/patterns/`, and architecture contracts, SSR unit tests, a local Worker network-boundary test, and `git diff --check` as the final hygiene step.
 
@@ -49,7 +50,7 @@ A governed failure never authorizes switching lanes.
 The dependency audit allows two documented upstream maintenance warnings.
 Refresh the audit for every release candidate.
 
-- `RUSTSEC-2026-0543` flags `chrono 0.4.44`, required by `worker 0.7.5`.
+- `RUSTSEC-2026-0543` flags `chrono 0.4.44`, required by `worker 0.9.0`.
   RustSec lists no patched version. Recheck when the Worker SDK changes its
   date/time dependency.
 - `RUSTSEC-2024-0436` flags `paste 1.0.15`, used at compile time by Leptos,
@@ -87,6 +88,11 @@ per trusted application and environment. Only import
 public client artifacts from releases you intend to continue serving. A first
 build in an empty checkout cannot reconstruct earlier binaries from Git.
 
+Retain the outgoing bundle and application source independently of Cloudflare.
+Under the [Workers and Pages retention policy](https://developers.cloudflare.com/changelog/post/2026-11-19-workers-pages-version-retention/),
+versions and deployments older than 30 days can disappear outside the latest
+100 and the active deployments. A version URL alone is insufficient for rollback.
+
 For the first release only, export `LEPTOS_RELEASE_BASELINE=first-release`.
 For each upgrade or rollback, record the outgoing bundle ID alongside the
 outgoing release, independently of the history backup. To obtain the ID and
@@ -112,6 +118,20 @@ Worker entry forwards, on Workers and Pages, the six template functions’ exact
 client paths to their matching active paths, preserving the request guards.
 For new application functions, declare stable endpoint names and preserve
 their input and output contracts across releases.
+
+To exercise an in-flight document as well, capture it **before** replacing the
+outgoing build. From the checkout with the older verified site, capture a
+fresh page that uses the mutation in `scripts/browser/application-check.cjs`.
+
+```sh
+mkdir -p var/qualification
+bun scripts/capture-transition-document.mjs "$PWD" /lab var/qualification/outgoing.json
+export LEPTOS_TRANSITION_DOCUMENT="$PWD/var/qualification/outgoing.json"
+```
+
+Keep the file private, use a new path for each switch and set the matching
+`LEPTOS_RELEASE_BASELINE`. With these inputs the WebKit suite loads that
+document against the incoming server and performs a persisted mutation.
 
 The full gate checks archived bytes over HTTP on Workers, Pages and the derived
 Pages directory. The gate rejects a missing or corrupt outgoing bundle before

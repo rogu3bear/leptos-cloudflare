@@ -32,8 +32,9 @@ check_command() {
 check_command rustup "Install Rust from https://rustup.rs/."
 check_command cargo "Install Rust from https://rustup.rs/."
 check_command bun "Install Bun from https://bun.sh/."
-check_command node "Wrangler requires Node.js 22 or later. Install it from https://nodejs.org/."
+check_command node "Install Node.js from https://nodejs.org/."
 if [ "$missing" -ne 0 ]; then exit 1; fi
+check_node_version
 EXPECTED_WRANGLER_VERSION="$(expected_wrangler_version)"
 
 wrangler_cmd() {
@@ -86,10 +87,10 @@ if command -v worker-build >/dev/null 2>&1; then
   if [ "$worker_build_version" = "$EXPECTED_WORKER_BUILD_VERSION" ]; then
     pass "worker-build ($worker_build_version)"
   else
-    fail "worker-build is $worker_build_version, expected $EXPECTED_WORKER_BUILD_VERSION. Run: cargo install worker-build --locked --version $EXPECTED_WORKER_BUILD_VERSION"
+    fail "worker-build is $worker_build_version, expected $EXPECTED_WORKER_BUILD_VERSION. Run ./scripts/bootstrap.sh to install the matching local builder."
   fi
 else
-  fail "worker-build is not installed. Run: cargo install worker-build --locked --version $EXPECTED_WORKER_BUILD_VERSION"
+  fail "worker-build is not installed. Run ./scripts/bootstrap.sh to install the matching local builder."
 fi
 
 if rustup target list --installed | grep -qx 'wasm32-unknown-unknown'; then
@@ -98,23 +99,14 @@ else
   fail "Rust wasm target missing. Run: rustup target add wasm32-unknown-unknown"
 fi
 
-if grep -q '00000000-0000-0000-0000-000000000000' "$ROOT_DIR/wrangler.toml"; then
-  pass "tracked wrangler.toml remains provider-neutral with placeholder D1 IDs"
-else
-  fail "tracked wrangler.toml must keep placeholder D1 IDs. Derive ignored wrangler.production.toml from verified provider readback instead."
-fi
+bun "$ROOT_DIR/scripts/cloudflare-config.mjs" "$ROOT_DIR"
 
-if git -C "$ROOT_DIR" check-ignore -q wrangler.production.toml; then
+if git -C "$ROOT_DIR" check-ignore -q wrangler.production.toml && git -C "$ROOT_DIR" check-ignore -q wrangler.production.toml.1.tmp; then
   pass "derived wrangler.production.toml is ignored"
 else
-  fail "wrangler.production.toml must remain gitignored"
+  fail "wrangler.production.toml and its temporary files must remain gitignored"
 fi
 
-if bun -e 'const c = Bun.TOML.parse(await Bun.file(process.argv[1]).text()); const d = c.d1_databases; process.exit(d?.length === 1 && d[0].binding === "DB" && d[0].database_id === "00000000-0000-0000-0000-000000000000" && d[0].preview_database_id === d[0].database_id ? 0 : 1)' "$ROOT_DIR/pages/wrangler.toml"; then
-  pass "tracked Pages config remains provider-neutral"
-else
-  fail "pages/wrangler.toml must keep placeholder D1 IDs; derive an ignored Pages release directory instead."
-fi
 if git -C "$ROOT_DIR" check-ignore -q target/pages-release-check/wrangler.toml; then
   pass "Pages release configuration and artifacts remain ignored"
 else

@@ -10,36 +10,22 @@ When it doesn't, Cloudflare Containers and Tunnels let you extend beyond the Wor
 
 ## When to Go Hybrid
 
-Workers have hard constraints:
+Measure the bottleneck before adding another service. A Worker can handle more
+than HTTP forwarding.
 
-| Constraint | Limit |
+| Requirement | First option to evaluate |
 |---|---|
-| Memory | 128 MB per invocation |
-| CPU time | 30s (paid plan), 10ms (free plan) |
-| Filesystem | None — no disk reads or writes |
-| Native binaries | None — WASM only |
-| Background work | Request lifetime only (no long-running processes) |
-| TCP connections | Fetch-only — no raw sockets, no database drivers |
-| WebSockets | Proxied only; hibernation API required for long sessions |
+| Large working set or native executable | Check [isolate memory and CPU limits](https://developers.cloudflare.com/workers/platform/limits/). The 128 MB budget is shared per isolate. Consider a Container if native code or memory requirements rule out WASM. |
+| Temporary files | The [Workers virtual file system](https://developers.cloudflare.com/workers/runtime-apis/nodejs/fs/) is memory-backed. Use R2 or a database for durable data. |
+| Background processing | Use [`waitUntil`](https://developers.cloudflare.com/workers/runtime-apis/context/) for bounded work, Queues or Workflows for durable processing. |
+| Networked database | Evaluate [outbound TCP](https://developers.cloudflare.com/workers/runtime-apis/tcp-sockets/) or Hyperdrive and check driver compatibility. A private origin may require a connector. |
+| Long-lived connections | Workers accept [WebSockets](https://developers.cloudflare.com/workers/runtime-apis/websockets/). Use [Durable Objects](realtime.md) for shared rooms and hibernation. |
 
-If your application hits any of these, you need more than a Worker. Common triggers:
+## Cloudflare Containers
 
-- **Image or PDF processing** — libvips, ImageMagick, headless Chrome: not available in WASM
-- **ML inference** — model weights + inference runtimes don't fit in 128 MB
-- **Native database drivers** — Postgres, Redis, etc. require TCP; Workers can't open those connections directly (use D1, KV, or a Container/Tunnel instead)
-- **Long-running background jobs** — report generation, batch processing, anything that runs longer than the request timeout
-- **Long-lived WebSockets** — chat, real-time collaboration beyond what the hibernation API handles
-- **Self-managed databases** — if you need Postgres or Redis co-located with compute, that compute must be a Container
-
-If none of these apply, stay edge-only. The hybrid architecture adds deployment complexity — don't pay that cost early.
-
----
-
-## Cloudflare Containers (Public Beta)
-
-> **Status**: Public Beta, launched June 2025. Requires Workers Paid plan ($5/month).
-
-Containers run full Linux environments alongside Workers, built on the Durable Objects infrastructure. A Worker acts as the gateway; the Container handles workloads that don't fit in the sandbox.
+[Containers](https://developers.cloudflare.com/containers/) require a Workers
+Paid plan. The example below uses a Durable Object to route work to a Linux
+container. Keep the HTTP entrypoint and session checks in the Worker.
 
 ### Architecture
 
@@ -73,45 +59,16 @@ Two things that differ from regular Durable Objects:
 1. `[[containers]]` declares the class and the Docker image to build.
 2. Migrations use `new_sqlite_classes` instead of `new_classes`. This is required for Container-backed DOs even if you're not using SQLite.
 
-### Instance types
+### Size and release a container
 
-| Type | vCPU | Memory | Disk |
-|---|---|---|---|
-| lite | 1/16 | 256 MiB | — |
-| basic | 1/4 | 1 GiB | — |
-| standard-1 | 1/2 | 4 GiB | 8 GB |
-| standard-2 | 1 | 8 GiB | 10 GB |
-| standard-3 | 2 | 12 GiB | 15 GB |
-| standard-4 | 4 | 12 GiB | 20 GB |
-
-The default is `basic`. Specify the type in your `[[containers]]` block:
-
-```toml
-[[containers]]
-class_name = "HeavyWorker"
-image = "./Dockerfile"
-instance_type = "standard-2"
-max_instances = 5
-```
-
-Pricing is per-second for memory, active CPU, and disk, with a free tier included. You pay nothing for idle containers.
-
-### Requirements
-
-- Workers Paid plan ($5/month minimum)
-- Docker running locally at deploy time
-- Container images must target `linux/amd64`
-- A `Dockerfile` in your project (or accessible path)
-
-### Beta limitations
-
-These are current as of June 2025 and subject to change:
-
-- **No autoscaling** — `max_instances` is a ceiling, not a target. You scale by routing to different DO instances.
-- **No load balancing** — routing to a specific Container instance is your responsibility.
-- **Cold starts** — typically 2–3 seconds for the first request to an idle Container.
-- **No atomic deploys** — Container images roll out gradually, independent of the Worker bundle deployment.
-- **Image platform** — `linux/amd64` only. Apple Silicon builds require `docker buildx` with `--platform linux/amd64`.
+Check [current instance sizes and limits](https://developers.cloudflare.com/containers/platform/limits/)
+and [pricing](https://developers.cloudflare.com/containers/platform/pricing/) against
+measured memory, CPU, disk and concurrency. Bound the number of instances. Check
+the image architecture and ensure your build environment can build that image.
+Test startup, restart and rollback against the Worker that routes traffic.
+Keep the Worker and container request formats compatible during rollout.
+Cloudflare also provides [snapshot management](https://developers.cloudflare.com/changelog/post/2026-12-08-manage-snapshots/).
+Treat snapshots as separate resources with their own retention and access policy.
 
 ### Example: Worker SSR + Container for heavy processing
 
@@ -232,20 +189,16 @@ cloudflared tunnel run
 
 ### Remotely-managed tunnels
 
-Remotely-managed tunnels are configured in the Cloudflare dashboard or via the API. They use a **tunnel token** instead of locally-stored credentials, which makes them suitable for non-interactive environments (CI, containers, agents):
+The connector host needs the tunnel credential. Keep it out of the Worker,
+shell history, public source and application logs. Supply a protected file on
+that host using [`--token-file`](https://developers.cloudflare.com/tunnel/reference/run-parameters/).
 
 ```bash
-# No login required — the token carries credentials
-cloudflared tunnel run --token <TUNNEL_TOKEN>
+cloudflared tunnel run --token-file /path/to/protected/token
 ```
 
-The tunnel token is available in the Cloudflare dashboard after creating a tunnel, or via the API. Set it as a secret:
-
-```bash
-bunx wrangler secret put TUNNEL_TOKEN
-```
-
-For agent automation, remotely-managed tunnels are preferred — they don't require a browser login flow and can be created, configured, and started entirely via API with a token that has `Cloudflare Tunnel: Edit` permission.
+Verify the intended connector before [disconnecting a replica](https://developers.cloudflare.com/changelog/post/2026-12-03-disconnect-replicas-dashboard/).
+Check for other healthy replicas and verify origin access after maintenance.
 
 ---
 
@@ -335,11 +288,11 @@ The trycloudflare.com URL can be registered as the webhook endpoint or OAuth red
 | Background jobs, async processing | Queues |
 | Coordinated state, WebSocket sessions | Durable Objects |
 | Native binaries, >128MB memory, long CPU | Containers |
-| Private databases, existing backend, TCP | Tunnels |
+| Private backend | Tunnel or an appropriate private network connector |
 | Webhook/OAuth testing locally | Tunnel (quick, no account) |
 | Persistent custom domain for local dev | Tunnel (named) |
-| Self-managed Postgres or Redis | Container or Tunnel |
-| ML inference | Container (standard-3 or standard-4) |
+| Networked database | Check Hyperdrive or outbound TCP and driver support |
+| ML inference | Check model availability in Workers AI or size a Container |
 
 ---
 
@@ -363,7 +316,7 @@ When you need: caching (KV), file uploads (R2), async processing (Queues), coord
 Worker → D1, KV, R2, Queues, DOs
 ```
 
-No new infrastructure. All CF managed, all scale to zero.
+Each new binding needs separate provisioning, limits and cost review.
 
 **Stage 3: Add Containers**
 
@@ -374,7 +327,7 @@ Worker → D1, KV, R2, Queues
 Worker → Container (heavy operations only)
 ```
 
-Containers add deployment complexity (Docker, linux/amd64, non-atomic deploys). Add them for specific bottlenecks, not preemptively.
+Test the image build and rollout independently of the Worker.
 
 **Stage 4: Add Tunnels**
 

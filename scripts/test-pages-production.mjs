@@ -24,6 +24,8 @@ if (import.meta.main) {
   assert.equal(renderPagesConfig(template, fixtureIdentity), output);
   for (const identity of [
     { ...fixtureIdentity, projectName: "../escape" },
+    { ...fixtureIdentity, projectName: undefined },
+    { ...fixtureIdentity, productionDatabase: { id: fixtureIdentity.productionDatabase.id } },
     { ...fixtureIdentity, accountId: "" },
     { ...fixtureIdentity, productionBranch: "main\ninjected" },
     { ...fixtureIdentity, productionBranch: "main/../other" },
@@ -33,6 +35,7 @@ if (import.meta.main) {
   ]) assert.throws(() => renderPagesConfig(template, identity));
   assert.throws(() => renderPagesConfig(template + '\n[vars]\nCUSTOM = "value"\n', fixtureIdentity));
   assert.throws(() => renderPagesConfig(template.replace('binding = "DB"', 'binding = "OTHER"'), fixtureIdentity));
+  assert.throws(() => renderPagesConfig(template.replace(/compatibility_date = ".+"/, 'compatibility_date = "2020-01-01"'), fixtureIdentity), /compatibility_date/);
   const manifest = { schema: 1, identity: fixtureIdentity, source: { commit: "a".repeat(40), dirty: false }, compatibilityDate: config.compatibility_date, compatibilityFlags: [], files: [{ path: "wrangler.toml", sha256: "b".repeat(64) }] };
   const plan = commandPlan(fixtureIdentity, manifest.source);
   assert.equal(plan.status, "requires-provider-approval");

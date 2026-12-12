@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.1.11
+
+- Target the December 8 Workers runtime on both Workers and Pages. Upgrade
+  Wrangler to 4.173.1, workers-rs and worker-build to 0.9.0, and wasm-bindgen
+  to 0.2.130. Use Node.js 22.19 or later and rerun `./scripts/bootstrap.sh`.
+- Check active TOML values for binding, identity, compatibility and tracing
+  settings during setup, adoption, previews and production preparation.
+- Replace the custom span callback bridge with the Rust SDK. Keep telemetry
+  labels closed and check span completion on the built handler.
+- Update vulnerable Rust and JavaScript dependencies. Run both dependency
+  audits during release verification.
+- Show complete setup commands on phones and use the adopted project's D1
+  name. Update deployment, cost and rollback guidance.
+
 ## 0.1.10
 
 - Make the workers-rs `fetch` handler the first request handler on Workers and

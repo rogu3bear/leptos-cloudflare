@@ -1,6 +1,6 @@
 name = "leptos-cf"
 main = "build/_worker.js"
-compatibility_date = "2026-08-10"
+compatibility_date = "2026-12-08"
 upload_source_maps = true
 
 [build]

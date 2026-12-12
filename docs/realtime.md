@@ -19,7 +19,10 @@ The generated `build/_worker.js` is the Cloudflare entrypoint. It handles no req
 
 On Pages, requests for the private server modules (`/_server`, `/functions`) return `404` before any of these steps.
 
-Only step 5 enters the application telemetry contract. The entry creates a custom span with the closed boundary `ssr` or `server_function`; the Rust handler emits one closed, versioned completion event. Asset names and WebSocket route material therefore do not leak into that contract, and no raw URL, query, identifier, header, cookie, body, IP/user-agent value, D1 identity, or internal error text is logged.
+Only step 5 enters the application telemetry contract. The Rust SDK scopes
+the async operation in `src/telemetry.rs` and closes the span when it settles.
+The local Worker probe checks both the attributes and span completion, plus
+the fallback for a context without tracing. The entry creates a custom span with the closed boundary `ssr` or `server_function`; the Rust handler emits one closed, versioned completion event. Asset names and WebSocket route material therefore do not leak into that contract, and no raw URL, query, identifier, header, cookie, body, IP/user-agent value, D1 identity, or internal error text is logged.
 
 Do not put WebSocket handling behind Leptos client navigation. A browser may do a full document request before hydration, and Cloudflare decides whether the Worker sees the request before any Rust or Leptos router code runs.
 
@@ -80,6 +83,7 @@ Minimum local proof:
 cargo test --features ssr
 bash ./scripts/build-edge.sh
 bun ./scripts/test-worker-boundaries.mjs
+LEPTOS_TEST_PAGES=1 bun ./scripts/test-worker-boundaries.mjs
 ./scripts/wrangler.sh deploy --dry-run
 ```
 

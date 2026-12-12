@@ -18,6 +18,7 @@ Local development needs no Cloudflare account or controller.
 - [Credential profiles: standalone or governed](credentials.md)
 - [Optional cfctl control](cfctl.md)
 - [Workers deployment and additional bindings](edge-deployment.md)
+- [Cloudflare CLI, Wrangler and compatibility dates](edge-deployment.md#cloudflare-cli-and-wrangler)
 - [Pages production preparation and readback](pages-production.md)
 - [Hybrid deployments: Containers and Tunnels](hybrid-deployment.md)
 - [Release requirements](../RELEASE.md)

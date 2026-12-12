@@ -11,6 +11,8 @@ TOML parsing; the verified toolchain uses Bun 1.3.14.
 git clone https://github.com/rogu3bear/leptos-cloudflare.git my-app
 cd my-app
 ./scripts/init.sh my-app
+cargo install cargo-audit --locked
+./scripts/bootstrap.sh
 ```
 
 The command changes the root Cargo package and lock entry, Leptos output name,
@@ -47,7 +49,9 @@ site itself. Application-specific acceptance belongs to your application.
 3. Create a record in `/lab`, reload and inspect it, toggle it, then delete it.
    Use a second browser session to check isolation. Contact remains stored
    intake only; adoption does not introduce delivery, authentication, or billing.
-4. Run `./scripts/verify.sh`. Its Worker test uses the application's home page
+4. For the first release, run `LEPTOS_RELEASE_BASELINE=first-release ./scripts/verify.sh`.
+   For upgrades use the [outgoing bundle ID](../RELEASE.md#hydration-assets-during-release-switches).
+   The Worker test uses the application's home page
    and output-name rather than requiring the field-guide architecture page or
    branding. Both Workers and Pages run the mutation in
    `scripts/browser/application-check.cjs` against disposable D1. When replacing

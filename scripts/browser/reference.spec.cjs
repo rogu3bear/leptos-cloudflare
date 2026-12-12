@@ -52,6 +52,14 @@ test('all public routes fit a 320 pixel viewport', async ({ page }) => {
   }
 });
 
+test('setup commands fit the phone without horizontal scrolling', async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 812 });
+  await page.goto(`${baseURL}/start`, { waitUntil: 'networkidle' });
+  const commands = page.locator('.command-step code');
+  await expect(commands).toHaveCount(6);
+  expect(await commands.evaluateAll(nodes => nodes.filter(n => n.scrollWidth > n.clientWidth).map(n => n.textContent))).toEqual([]);
+});
+
 test('keyboard entry exposes the skip link and visible focus', async ({ page }) => {
   await page.goto(`${baseURL}/`, { waitUntil: 'networkidle' });
   // WebKit on macOS uses Option+Tab for link traversal unless full keyboard

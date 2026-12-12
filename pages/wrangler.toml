@@ -1,6 +1,6 @@
 name = "leptos-cf"
 pages_build_output_dir = "../target/pages"
-compatibility_date = "2026-08-10"
+compatibility_date = "2026-12-08"
 
 [[d1_databases]]
 binding = "DB"

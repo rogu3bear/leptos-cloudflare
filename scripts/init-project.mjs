@@ -4,9 +4,9 @@ import { access, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { constants } from "node:fs";
 import { join } from "node:path";
 import { renameLock, renamedPolicy } from "./adoption-lock.mjs";
+import { pagesTemplate, workersTemplate } from "./cloudflare-config.mjs";
 import { projectMetadata } from "./project-metadata.mjs";
 
-const ZERO = "00000000-0000-0000-0000-000000000000";
 const NAME = /^[a-z](?:[a-z0-9-]{0,58}[a-z0-9])?$/;
 
 function replaceOnce(source, before, after, label) {
@@ -16,17 +16,16 @@ function replaceOnce(source, before, after, label) {
   return source.replace(pattern, after);
 }
 
-function validateLocalDeployment(config, previous, pages) {
+function validateLocalDeployment(source, previous, pages) {
   const prefix = pages ? "Pages identity is customized or bound" : "project identity is already customized";
-  if (config.name !== previous || config.d1_databases?.length !== 1 || config.d1_databases[0].database_name !== `${previous}-db`) {
+  let config;
+  try {
+    config = pages ? pagesTemplate(source) : workersTemplate(source);
+  } catch (error) {
+    throw new Error(`${prefix}; ${error.message}`, { cause: error });
+  }
+  if (config.name !== previous || config.d1_databases[0].database_name !== `${previous}-db`) {
     throw new Error(`${prefix}; reconcile it before adoption`);
-  }
-  if (config.account_id || config.route || config.routes || config.env) {
-    throw new Error(pages ? `${prefix}; reconcile it before adoption` : "bound provider routing or environment cannot be renamed by local adoption");
-  }
-  const database = config.d1_databases[0];
-  if ([database.database_id, database.preview_database_id].some((id) => id !== ZERO)) {
-    throw new Error(pages ? `${prefix}; reconcile it before adoption` : "bound provider identity cannot be renamed by local adoption");
   }
 }
 
@@ -36,12 +35,10 @@ export async function adoptProject(root, name) {
   const previous = cargo.package.name;
   const files = { cargo: "Cargo.toml", lock: "Cargo.lock", policy: "file-limits.json", worker: "wrangler.toml", migration: ".cfctl/operations/d1-migrations.toml", pages: "pages/wrangler.toml" };
   const originals = Object.fromEntries(await Promise.all(Object.entries(files).map(async ([key, file]) => [key, await readFile(join(root, file), "utf8")])));
-  const wrangler = Bun.TOML.parse(originals.worker);
   const operation = Bun.TOML.parse(originals.migration).operation;
-  const pages = Bun.TOML.parse(originals.pages);
-  validateLocalDeployment(pages, previous, true);
+  validateLocalDeployment(originals.pages, previous, true);
   if (leptos["output-name"] !== previous) throw new Error("project identity is already customized; reconcile output-name before adoption");
-  validateLocalDeployment(wrangler, previous, false);
+  validateLocalDeployment(originals.worker, previous, false);
   try {
     await access(join(root, "wrangler.production.toml"));
     throw new Error("production config exists; preserve its binding and perform a separately reviewed application cutover");
@@ -72,6 +69,8 @@ export async function adoptProject(root, name) {
   );
   next.worker = renameDeployment(next.worker, "Worker");
   next.pages = renameDeployment(next.pages, "Pages");
+  validateLocalDeployment(next.worker, name, false);
+  validateLocalDeployment(next.pages, name, true);
   next.migration = replaceOnce(next.migration, `id = "${previous}.d1-migrations-apply"`, `id = "${name}.d1-migrations-apply"`, "migration operation id");
   next.migration = next.migration
     .replace(`the ${previous} D1 migrations`, `the ${name} D1 migrations`)

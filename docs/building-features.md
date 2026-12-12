@@ -543,12 +543,15 @@ The command above proves the portable template. After deriving the ignored produ
 ./scripts/wrangler.sh d1 migrations apply leptos-cf-db --local
 ```
 
-New tables must exist locally before `wrangler dev` can exercise any queries against them.
+Use the adopted database name after a rename. Add each migration and its hash
+to `.cfctl/operations/d1-migrations.toml` and review the schema assertions. Keep
+the Wrangler version there aligned with `package.json`. Verify session ownership
+in every read and write, including aggregate counts. See the [D1 example](edge-deployment.md#query-pattern).
 
 ### Local dev server
 
 ```bash
-./scripts/wrangler.sh dev
+./scripts/wrangler.sh dev --local --ip 127.0.0.1 --port 57581
 ```
 
 Wrangler reloads on Worker file changes. After changing Rust component logic,

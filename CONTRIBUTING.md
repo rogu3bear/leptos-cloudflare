@@ -5,8 +5,10 @@ Thanks for helping improve `leptos-cf`.
 ## Development Setup
 
 ```bash
+# With Bun and Node.js 22.19+ on PATH
 rustup toolchain install stable
 rustup target add wasm32-unknown-unknown
+cargo install cargo-audit --locked
 ./scripts/bootstrap.sh
 ```
 

@@ -9,6 +9,7 @@ var
 .dev.vars
 .dev.vars.*
 wrangler.production.toml
+wrangler.production.toml.*.tmp
 .DS_Store
 
 # Local operator/agent strategy files. Keep these useful in private checkouts

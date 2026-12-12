@@ -8,13 +8,16 @@ Pages. Local work needs no Cloudflare credentials, cfctl or private instructions
 
 ```bash
 ./scripts/check-deps.sh
-# If build tools are missing, after installing Rust/rustup, Bun and Node.js 22+:
+# If build tools are missing, after installing Rust/rustup, Bun and Node.js 22.19+:
 cargo install cargo-audit --locked
 ./scripts/bootstrap.sh
 ```
 
-A zero exit passes. `[warn]` lines about placeholder IDs are expected;
-`[missing]` or a nonzero exit means a prerequisite is unresolved.
+A zero exit passes. The checks parse both TOML files, require both D1 IDs to
+be placeholders, and compare the migration operation’s Wrangler pin with
+`package.json`. A global tool can differ if the repository has a matching
+local binary. See [the CLI guide](edge-deployment.md#cloudflare-cli-and-wrangler)
+before changing the build tool or compatibility date.
 Use the README's local D1/build/preview commands. After adopting a name, derive
 the database name from config rather than keeping a template constant:
 
@@ -111,5 +114,5 @@ Bootstrap installs the browser.
 
 Before the full gate, set `LEPTOS_RELEASE_BASELINE` to the recorded outgoing
 bundle ID, or `first-release` for a new application’s initial release.
- Preserve the release-specific hydration history
+Preserve the release-specific hydration history
 when preparing an upgrade or rollback as described in [RELEASE.md](../RELEASE.md).

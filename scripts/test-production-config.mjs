@@ -43,6 +43,8 @@ assert.equal(renderProductionConfig(source, identity), output, "transform must b
 
 for (const invalid of [
   { ...identity, workerName: "Bad Worker" },
+  { ...identity, workerName: undefined },
+  { ...identity, databaseName: null },
   { ...identity, databaseName: "-bad" },
   { ...identity, databaseId: "00000000-0000-0000-0000-000000000000" },
   { ...identity, databaseId: "not-a-uuid" },
@@ -50,6 +52,23 @@ for (const invalid of [
   assert.throws(() => renderProductionConfig(source, invalid));
 }
 assert.throws(() => renderProductionConfig(source.replaceAll("00000000-0000-0000-0000-000000000000", identity.databaseId), identity));
+
+const fakePlaceholder = source.replace("00000000-0000-0000-0000-000000000000", identity.databaseId)
+  + "\n# 00000000-0000-0000-0000-000000000000\n";
+for (const invalid of [
+  fakePlaceholder,
+  'account_id = "already-bound"\n' + source,
+  'route = "example.com/*"\n' + source,
+  source + '\n[env.staging]\nname = "other"\n',
+  source.replace('binding = "ASSETS"', '# binding = "ASSETS"\nbinding = "WRONG"'),
+  source.replace('binding = "DB"', '# binding = "DB"\nbinding = "OTHER"'),
+  ...['base_path = "/nested/"', 'not_found_handling = "404-page"', 'not_found_handling = "single-page-application"', 'run_worker_first = true']
+    .map(setting => source.replace("[assets]", "[assets]\n" + setting)),
+  source.replace("head_sampling_rate = 0.1", "head_sampling_rate = 0.19"),
+  source.replace("invocation_logs = true", "invocation_logs = false"),
+  source.replace("compatibility_date =", '# compatibility_date ='),
+]) assert.throws(() => renderProductionConfig(invalid, identity));
+assert.ok(renderProductionConfig(source + "\n# [env.production] is not a setting here\n", identity).includes("# [env.production]"));
 
 console.log("[test-production-config] portable template boundary and deterministic production derivation passed");
 

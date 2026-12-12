@@ -38,11 +38,11 @@ Before a public template release, run:
 
 ```bash
 cargo audit
-rg -n --hidden --glob '!target/**' --glob '!build/**' --glob '!var/**' --glob '!.git/**' \
-  --glob '!SECURITY.md' \
-  '(sk_live_|sk_test_|AKIA|ghp_|github_pat_|ca30e922|CLOUDFLARE_API_TOKEN="[A-Za-z0-9_-]{20,}"|[0-9a-f]{32})' .
+bun audit
+# Inspect matching tracked paths privately. Keep suspected values out of logs.
+git grep -IlE '(sk_live_|sk_test_|AKIA|ghp_|github_pat_|ca30e922|CLOUDFLARE_API_TOKEN="[A-Za-z0-9_-]{20,}"|[0-9a-f]{32})' -- . ':(exclude)SECURITY.md'
 bash ./scripts/build-edge.sh
-bunx wrangler@4.120.1 deploy --dry-run
+./scripts/wrangler.sh deploy --dry-run
 ```
 
 ## Anonymous write limits

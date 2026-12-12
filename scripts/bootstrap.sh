@@ -22,7 +22,8 @@ require_command() {
 require_command rustup "Rustup is required. Install it from https://rustup.rs/."
 require_command cargo "Cargo is required. Install Rust from https://rustup.rs/."
 require_command bun "Bun is required. Install it from https://bun.sh/."
-require_command node "Node.js 22 or later is required by Wrangler. Install it from https://nodejs.org/."
+require_command node "Install Node.js from https://nodejs.org/."
+check_node_version
 EXPECTED_WRANGLER_VERSION="$(expected_wrangler_version)"
 
 wrangler_cmd() {
@@ -69,7 +70,7 @@ if [ "$current_worker_build_version" = "$EXPECTED_WORKER_BUILD_VERSION" ]; then
   log "worker-build $EXPECTED_WORKER_BUILD_VERSION already installed."
 else
   log "Installing worker-build $EXPECTED_WORKER_BUILD_VERSION."
-  cargo install worker-build --locked --version "$EXPECTED_WORKER_BUILD_VERSION"
+  cargo install worker-build --locked --version "$EXPECTED_WORKER_BUILD_VERSION" --root "$WORKER_BUILD_ROOT"
 fi
 
 if ! command -v cargo-audit >/dev/null 2>&1; then

@@ -2,21 +2,10 @@
 set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-CARGO_LOCK_PATH="$ROOT_DIR/Cargo.lock"
+source "$ROOT_DIR/scripts/toolchain.sh"
 TOOLS_ROOT="$ROOT_DIR/var/cargo-tools"
 
-resolve_wasm_bindgen_version() {
-  awk '
-    $0 == "name = \"wasm-bindgen\"" { in_package = 1; next }
-    in_package && $1 == "version" {
-      gsub(/"/, "", $3)
-      print $3
-      exit
-    }
-  ' "$CARGO_LOCK_PATH"
-}
-
-version="$(resolve_wasm_bindgen_version)"
+version="$(locked_crate_version wasm-bindgen)"
 
 if [ -z "$version" ]; then
   printf '[wasm-bindgen] unable to resolve wasm-bindgen version from Cargo.lock\n' >&2

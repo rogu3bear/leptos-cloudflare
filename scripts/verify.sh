@@ -42,8 +42,9 @@ echo "==> 6/11 SSR compile and unit tests"
 cargo check --features ssr
 cargo test --features ssr
 
-echo "==> 7/11 Security audit"
+echo "==> 7/11 Rust and JavaScript dependency audits"
 ./scripts/security-audit.sh
+bun audit
 
 echo "==> 8/11 Full edge build (WASM + hashed assets + worker bundle + verifiers)"
 bash ./scripts/build-edge.sh

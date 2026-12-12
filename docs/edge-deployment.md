@@ -5,24 +5,51 @@ Provider credentials and the governed/standalone distinction are in
 [Credential profiles](credentials.md). Runtime invariants remain required
 after replacing field-guide pages or labels.
 
-This guide covers deploying a leptos-cf application entirely on Cloudflare's edge — no origin server, no VMs, no containers. Everything runs inside Cloudflare's network.
+Workers is the default. Use the [Pages option](#pages-option) for an existing
+Pages project. The only data binding this starter needs is `DB`. The optional
+services below need their own approval, configuration and tests.
 
 ## The Edge Model
 
 ![Edge architecture](diagrams/edge-architecture.svg)
 
-"Edge" here means Cloudflare Workers: your compiled WASM binary runs in 300+ data centers worldwide, selected based on where the request originates. There is no origin server to route to. When a user in Tokyo makes a request, a Worker instance starts in a Tokyo datacenter, renders the page, queries a nearby D1 replica, and returns the response — all without leaving Cloudflare's network.
+[Workers Static Assets](https://developers.cloudflare.com/workers/static-assets/routing/worker-script/)
+can return a file before the Worker runs. The Rust handler receives the remaining
+requests, handles WebSocket upgrades and asset fallbacks, and sends application
+requests to Leptos for SSR or a typed server function.
 
-Key properties of this model:
+Workers can reuse an isolate for concurrent requests. Keep immutable routing
+data there, as `src/edge/entry.rs` does. Keep the session cookie, CSP nonce
+and database access in request scope. Store durable records in D1.
 
-- **Scale to zero**: no running processes when there's no traffic, no idle cost
-- **Pay per request**: cost is proportional to usage, not reserved capacity
-- **No cold start in the traditional sense**: Workers are not containers — they use V8 isolates that start in microseconds
-- **Stateless by default**: each request gets a fresh isolate; shared state requires an external service (D1, KV, Durable Objects)
+### Cloudflare CLI and Wrangler
 
-The tradeoff: you're constrained to what runs in a Worker — CPU limits, memory limits, no filesystem, no arbitrary system calls. The rest of this guide covers exactly what's available and how to use it.
+Cloudflare released [`cf` 1.0](https://developers.cloudflare.com/changelog/post/2026-12-08-general-availability/)
+in December 2026. Use it for documentation discovery, for example
+`cf docs search "Workers compatibility dates"`. It is optional for local setup.
+This project uses the repository's Wrangler launcher for its custom Rust build,
+local migrations, previews and Pages packaging. [`cf` project commands](https://developers.cloudflare.com/cf/wrangler/)
+read `cloudflare.config.ts`. They do not consume the two Wrangler TOML files.
 
----
+For an application choosing to migrate, start with [the migration guide](https://developers.cloudflare.com/cf/wrangler/migrate/)
+and `cf migrate --dry-run` in a clean application checkout. Account for the custom
+build command, WASM imports, asset directory, D1 and sampling settings. Update
+configuration readers and test both targets before switching tools. Never run
+a project generator to fix missing credentials.
+
+### Compatibility dates
+
+Both tracked configurations use `2026-12-08`, supported by the pinned local
+runtime. This includes the November changes to the
+[module registry](https://developers.cloudflare.com/changelog/post/2026-11-02-module-registry-default/)
+and [request disconnection signals](https://developers.cloudflare.com/changelog/post/2026-11-02-request-signal-default/),
+plus [Temporal](https://developers.cloudflare.com/changelog/post/2026-12-01-temporal-api/).
+The template does not automatically retry a write when the client disconnects.
+
+On upgrade, review [changed defaults](https://developers.cloudflare.com/workers/configuration/compatibility-flags/),
+update both TOML files and the expected date in `scripts/cloudflare-config.mjs`,
+then run the full gate. Local previews take their date from the relevant
+template. The Pages upload metadata must carry the same date.
 
 ## Workers: The Compute Layer
 
@@ -54,22 +81,26 @@ let mut response = router.call(req).await?;
 
 This function is called once per HTTP request. The `env` parameter carries all bindings (D1, R2, KV, etc.) configured in `wrangler.toml`. `AppState` wraps `env` in an `Arc` and makes it available to Leptos server functions via the context system.
 
-There is no persistent process between requests. The Axum router is reconstructed on every invocation. This is fast in practice — the overhead is negligible compared to network latency — but it means you cannot hold open database connection pools or in-memory caches across requests.
+Each invocation builds its own Axum router. Inspect the actual handler in
+[the edge module](../src/edge/mod.rs) when adding request state.
 
 ### Request Limits
 
-| Limit | Free (Bundled) | Workers Paid |
+For an HTTP Worker, compare the release artifact and representative traffic
+against the [current limits](https://developers.cloudflare.com/workers/platform/limits/).
+
+| Resource | Free | Paid |
 |---|---|---|
-| Requests per day | 100,000 | Unlimited (billed per million) |
-| CPU time per request | 10 ms | 30 s |
-| Memory per invocation | 128 MB | 128 MB |
-| Subrequests per request | 50 | 1,000 |
-| Script size (compressed) | 1 MB | 10 MB |
-| Request body size | 100 MB | 500 MB |
+| CPU time per HTTP request | 10 ms | 30 s by default, configurable up to 5 min |
+| Memory shared by one isolate | 128 MB | 128 MB |
+| Subrequests per request | 50 | 10,000 |
+| Uncompressed Worker bundle | 64 MiB | 64 MiB |
 
-The 10 ms CPU limit on the free tier is the most common wall you hit. SSR rendering is CPU-intensive. For production apps with real traffic, the Workers Paid plan ($5/month) is effectively required — 30 s of CPU time per request is generous enough for any realistic SSR workload.
-
-CPU time measures only time your code is executing, not time spent waiting on I/O (D1 queries, fetch calls). A request that waits 200 ms for a D1 query and then spends 5 ms rendering HTML uses 5 ms of CPU time.
+Use `Total Upload` from the local deploy dry run for the
+[uncompressed size check](https://developers.cloudflare.com/changelog/post/2026-09-04-increased-worker-size-limit/).
+Static assets have separate limits. CPU time excludes waiting for I/O. Measure
+SSR CPU usage before choosing a plan. The app applies its own 4 KiB limit to
+server-function requests, independent of the zone upload limit.
 
 ### Worker Size and the Release Profile
 
@@ -79,11 +110,11 @@ The compiled WASM binary must fit within the Worker's script size limit. The rel
 [profile.release]
 opt-level = "s"    # optimize for binary size, not speed
 lto = true         # cross-crate inlining; eliminates dead code across crate boundaries
-strip = true       # remove debug symbols from the final binary
+strip = "debuginfo" # retain target features for wasm-bindgen
 codegen-units = 1  # single codegen unit enables more aggressive LTO
 ```
 
-`opt-level = "s"` trades some runtime performance for a smaller binary. `lto = true` with `codegen-units = 1` allows the compiler to eliminate dead code across the entire dependency graph — critical when pulling in large crates like axum. `strip = true` removes DWARF debug info, which can add hundreds of kilobytes.
+`opt-level = "s"` trades some runtime performance for a smaller binary. `lto = true` with `codegen-units = 1` allows the compiler to eliminate dead code across the entire dependency graph — critical when pulling in large crates like axum. Strip debug information while preserving the target features that wasm-bindgen reads before optimization.
 
 If you add dependencies and start hitting the size limit, `cargo bloat` (installed separately) can identify which crates are contributing the most weight.
 
@@ -100,7 +131,7 @@ SITE_URL = "https://example.com"
 Secrets (API keys, tokens, passwords) are stored in Cloudflare's secret store and never appear in your code or config:
 
 ```sh
-./scripts/wrangler.sh secret put STRIPE_SECRET_KEY
+./scripts/wrangler.sh secret put STRIPE_SECRET_KEY --config wrangler.production.toml
 # prompts for the value; stores it encrypted
 ```
 
@@ -128,54 +159,37 @@ D1 is Cloudflare's serverless SQLite database. It runs SQLite — the same engin
 
 ### Architecture
 
-D1 has a single primary instance where all writes land. If you enable D1 read replication for a production database and use the D1 Sessions API, Cloudflare can route session reads to replicas closer to the user. This means:
-
-- **Writes are globally consistent**: once a write completes, it's durable
-- **Session reads can use replicas**: replicas may lag, so use D1 sessions/bookmarks for sequential consistency
-- **Read performance can improve for global users**: write latency still depends on distance to the primary
-- **The template leaves replication as an account/database choice**: the default `workers-rs` D1 binding path used here does not expose the Sessions API, so do not model read replication as a `wrangler.toml` switch
+The default `DB` binding sends reads and writes to the primary. The anonymous
+browser cookie scopes rows in SQL. It does not select a database replica.
+[Read replication](https://developers.cloudflare.com/d1/best-practices/read-replication/)
+requires both database configuration and queries through the D1 Sessions API.
+Carry bookmarks across requests if the application needs sequential consistency.
 
 ### Creating a Database and Applying Migrations
 
+Local development needs only the [Quick Start](../README.md#quick-start-new-project).
+For a standalone release, check the selected account for the exact database name
+first. Create it only if absent and approved. Set `WORKER_NAME` and `D1_ID`
+from the verified target. Follow [deployment](#deployment) for recovery,
+migration and release order.
+
 ```sh
 # Portable, non-governed Wrangler path
-./scripts/wrangler.sh d1 create leptos-cf-db
+./scripts/wrangler.sh d1 create leptos-cf-db --update-config=false
 
-# Derive ignored wrangler.production.toml with the returned database_id, then apply
-bun scripts/write-production-config.mjs --worker <worker> --database leptos-cf-db --database-id <uuid>
-./scripts/wrangler.sh d1 migrations apply leptos-cf-db --remote --config wrangler.production.toml
-
-# For local development
-./scripts/wrangler.sh d1 migrations apply leptos-cf-db --local
+# Read back the identity before deriving the ignored configuration.
+./scripts/wrangler.sh d1 info leptos-cf-db
+bun scripts/write-production-config.mjs --worker "$WORKER_NAME" --database leptos-cf-db --database-id "$D1_ID"
 ```
 
 In a cfctl-governed account, production D1 reads and writes use `cfctl`. Read by exact name first and prepare/approve `d1-create-database` only when absent. Keep tracked `wrangler.toml` portable; derive the ignored production config from the verified identity. Apply migrations only through the repository-owned operation that binds source blobs, target identity, a fresh recovery bookmark, Wrangler's ledger, and closed post-schema proof. A blocked capability is a stop condition, not a reason to fall back to direct Wrangler.
 
 The `migrations_dir` in `wrangler.toml` points to the `migrations/` directory. Wrangler tracks which migrations have been applied and runs only new ones.
 
-The migrations in this starter create the session-scoped todo table and the D1-backed contact intake table:
-
-```sql
-CREATE TABLE IF NOT EXISTS todos (
-  id INTEGER PRIMARY KEY AUTOINCREMENT,
-  session_id TEXT NOT NULL,
-  title TEXT NOT NULL,
-  completed INTEGER NOT NULL DEFAULT 0 CHECK (completed IN (0, 1)),
-  created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
-);
-
-CREATE TABLE IF NOT EXISTS contact_submissions (
-  id INTEGER PRIMARY KEY AUTOINCREMENT,
-  session_id TEXT NOT NULL,
-  name TEXT NOT NULL,
-  email TEXT NOT NULL,
-  topic TEXT NOT NULL,
-  message TEXT NOT NULL,
-  created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
-);
-```
-
-The composite indexes on `(session_id, completed, id DESC)` and `(session_id, created_at DESC)` match the session-scoped read and rate-limit queries. Index design matters in D1 just as in any SQLite database.
+The [append-only migrations](../migrations/) define todo and contact ownership,
+admission indexes and the database-local key table. Verify all migrations,
+including `0004_anonymous_admission.sql`, before enabling writes. Preserve the
+key and existing records during upgrades and rollback.
 
 ### Durable Objects for Shared Realtime
 
@@ -197,54 +211,39 @@ See `patterns/realtime-durable-object/` for the complete handoff example. Keep o
 
 ### Query Pattern
 
-D1 queries use prepared statements with positional parameters. From `src/server/todos.rs`:
+Keep the row owner in the same query as the record ID. A server function gets
+the session from the request context. Never accept it from a form field.
+For example, a detail lookup inside a server operation can use this shape.
 
 ```rust
-// Read: fetch all rows
-let result = db
-    .prepare("SELECT id, title, completed, ... FROM todos ORDER BY completed ASC, id DESC")
-    .all()
+let (db, session) = request_database()?;
+let owner = D1Type::Text(&session);
+let row_id = D1Type::Integer(i32::try_from(id).map_err(|_| AppError::Internal)?);
+let row = db
+    .prepare("SELECT id, title, completed, created_at FROM todos WHERE session_id = ?1 AND id = ?2")
+    .bind_refs([&owner, &row_id])
+    .map_err(|_| AppError::Internal)?
+    .first::<TodoRow>(None)
     .await
-    .map_err(d1_error)?;
-
-let items = result.results::<TodoRow>().map_err(d1_error)?;
+    .map_err(|_| AppError::Internal)?;
 ```
 
-```rust
-// Write: insert and retrieve last_row_id
-let title_arg = D1Type::Text(title.as_str());
-let result = db
-    .prepare("INSERT INTO todos (title) VALUES (?1)")
-    .bind_refs(&title_arg)
-    .map_err(d1_error)?
-    .run()
-    .await
-    .map_err(d1_error)?;
-
-let inserted_id = result.meta()?.and_then(|m| m.last_row_id);
-```
-
-Use `bind_refs` with `D1Type` variants for parameters. Available variants:
-
-| `D1Type` variant | SQLite type |
-|---|---|
-| `D1Type::Text(&str)` | TEXT |
-| `D1Type::Integer(i32)` | INTEGER |
-| `D1Type::Real(f64)` | REAL |
-| `D1Type::Blob(&[u8])` | BLOB |
-| `D1Type::Null` | NULL |
-
-Note that D1 integers are 32-bit in the binding API (`i32`), even though SQLite stores 64-bit integers. The starter converts `i64` row IDs with `i32::try_from(id)` to catch out-of-range values.
-
-Use `.all()` for queries returning multiple rows and `.first::<T>(None)` for single-row lookups. Both deserialize into any type implementing `serde::Deserialize`.
+See [the operations](../src/server/todos.rs) for binding values, filtering
+before the result limit, and checking ownership on updates. Creates obtain
+`write_context().await?` and use a conditional insert so concurrent requests
+cannot exceed a quota by racing a separate count.
 
 ### Limitations
 
-- **Max database size**: 2 GB (free), 10 GB (paid)
-- **Eventual consistency on reads**: not suitable for strict read-your-writes consistency across regions without additional coordination
-- **No full-text search**: SQLite FTS5 is not available in D1
-- **No stored procedures or triggers**: DDL must go through migrations
-- **Concurrent writes**: D1 serializes writes to the primary; high write throughput is limited
+- [D1 limits](https://developers.cloudflare.com/d1/platform/limits/) distinguish
+  database size (500 MB Free, 10 GB Paid) from account storage and query budgets.
+  Each database processes queries serially. Measure rows scanned and latency.
+- D1 supports [SQLite FTS5](https://developers.cloudflare.com/d1/sql-api/sql-statements/).
+  The sample uses substring matching. Adding a search index needs a migration,
+  a population strategy and tests for session isolation.
+- [D1 Insights index suggestions](https://developers.cloudflare.com/changelog/post/2026-11-25-d1-index-recommendations/)
+  are optional. Review account-wide data processing settings first. Confirm an
+  index with `EXPLAIN QUERY PLAN` and measure write costs before adopting it.
 
 ### When D1 is Right vs. When You Need Something Else
 
@@ -252,8 +251,8 @@ Use `.all()` for queries returning multiple rows and `.first::<T>(None)` for sin
 |---|---|---|
 | Relational data, CRUD operations | Yes | — |
 | Complex joins, aggregations | Yes | — |
-| High-frequency writes (>1K/s sustained) | No | Durable Objects + D1 async |
-| Full-text search | No | Vectorize or external search |
+| Sustained write contention | Measure per database | Partition data or queue work |
+| Full-text search | SQLite FTS5 | Evaluate a dedicated index for larger corpora |
 | Time-series / append-only logs at scale | No | Workers Analytics Engine |
 | Geospatial queries | Limited | External PostGIS |
 
@@ -274,7 +273,7 @@ bucket_name = "my-app-uploads"
 Create the bucket first:
 
 ```sh
-./scripts/wrangler.sh r2 bucket create my-app-uploads
+./scripts/wrangler.sh r2 bucket create my-app-uploads --update-config=false
 ```
 
 ### Accessing R2 from a Server Function
@@ -303,16 +302,14 @@ let object = bucket
     .map_err(|e| e.to_string())?;
 
 if let Some(obj) = object {
-    let bytes = obj.bytes().await.map_err(|e| e.to_string())?;
+    let body = obj.body().ok_or("missing object body")?;
+    let bytes = body.bytes().await.map_err(|e| e.to_string())?;
     // serve bytes as response
 }
 ```
 
-Add the `r2` feature to the `worker` dependency in `Cargo.toml`:
-
-```toml
-worker = { version = "0.7.5", features = ["http", "axum", "d1", "r2"] }
-```
+The pinned `worker` crate exposes `Env::bucket` directly. Only the binding and
+the consuming application code need to change.
 
 ### When to Use R2
 
@@ -323,18 +320,11 @@ worker = { version = "0.7.5", features = ["http", "axum", "d1", "r2"] }
 
 R2 is not a database. It has no indexing, no querying, and no transactions. Use D1 to store metadata about R2 objects (file name, size, owner, upload time), and R2 for the blobs themselves.
 
-### Cost
-
-| Tier | Storage | Class A ops (write, list) | Class B ops (read) | Egress |
-|---|---|---|---|---|
-| Free | 10 GB/month | 1M/month | 10M/month | Free |
-| Paid | $0.015/GB | $4.50/M | $0.36/M | Free |
-
 ---
 
 ## KV: Key-Value Storage
 
-Workers KV is a globally distributed key-value store. It is optimized for reads: writes propagate to all regions within approximately 60 seconds, but reads are served instantly from local cache.
+Workers KV is a globally distributed key-value store optimized for reads. [Cached reads can be stale](https://developers.cloudflare.com/kv/concepts/how-kv-works/), including after a write in another region.
 
 ### When to Use KV
 
@@ -342,20 +332,20 @@ KV is suited for:
 
 - **Feature flags**: read frequently, update rarely
 - **Cached query results**: store serialized D1 query results, expire after TTL
-- **Session tokens**: store opaque tokens with a TTL, look up on every request
+- **Public catalog data** that can tolerate stale reads
 - **Configuration**: per-tenant settings, rate limit configs
 
 KV is not suited for:
 
-- **High-frequency writes**: KV write quotas are low on the free tier, and eventual consistency means reads lag behind writes by up to 60 seconds
+- **Rapid updates or access revocation** where a stale read would be unsafe
 - **Relational data**: no joins, no queries, key lookup only
 - **Large values**: max value size is 25 MB, but performance degrades above ~1 MB
 
 ### Adding KV to wrangler.toml
 
 ```sh
-./scripts/wrangler.sh kv namespace create CACHE
-# outputs the namespace ID — paste it into wrangler.toml
+./scripts/wrangler.sh kv namespace create CACHE --update-config=false
+# Put verified IDs in the ignored deployment config. Keep tracked examples neutral.
 ```
 
 ```toml
@@ -367,11 +357,8 @@ preview_id = "def456..."   # separate namespace for wrangler dev
 
 ### Using KV
 
-Add the `kv` feature to the worker dependency, then access the namespace through `Env`:
-
-```toml
-worker = { version = "0.7.5", features = ["http", "axum", "d1", "kv"] }
-```
+The pinned SDK exposes `Env::kv` directly. Cache public content under a
+versioned key. Never cache private todo lists under a key shared by sessions.
 
 ```rust
 use worker::kv::KvStore;
@@ -379,7 +366,7 @@ use worker::kv::KvStore;
 let kv: KvStore = state.env.kv("CACHE").map_err(|e| e.to_string())?;
 
 // Write with a TTL (seconds)
-kv.put("todos:list", serde_json::to_string(&todos)?)
+kv.put("public:catalog:v1", serde_json::to_string(&catalog)?)
     .map_err(|e| e.to_string())?
     .expiration_ttl(300)   // expire in 5 minutes
     .execute()
@@ -388,18 +375,11 @@ kv.put("todos:list", serde_json::to_string(&todos)?)
 
 // Read
 let cached: Option<String> = kv
-    .get("todos:list")
+    .get("public:catalog:v1")
     .text()
     .await
     .map_err(|e| e.to_string())?;
 ```
-
-### Cost
-
-| Tier | Reads | Writes | Storage |
-|---|---|---|---|
-| Free | 100K/day | 1K/day | 1 GB |
-| Paid | $0.50/M | $5/M | $0.50/GB |
 
 ---
 
@@ -445,7 +425,7 @@ dead_letter_queue = "background-jobs-dlq"   # optional: route exhausted messages
 // Add "queue" feature to worker dependency
 let queue = state.env.queue("JOBS").map_err(|e| e.to_string())?;
 
-#[derive(serde::Serialize)]
+#[derive(serde::Serialize, serde::Deserialize)]
 struct EmailJob { user_id: i64, template: String }
 
 queue
@@ -456,7 +436,7 @@ queue
 
 #### Consuming messages
 
-The consumer is a separate event handler in `lib.rs`:
+Define `EmailJob` at module scope for both handlers. The consumer is a separate event handler in `lib.rs`.
 
 ```rust
 #[worker::event(queue)]
@@ -474,14 +454,9 @@ async fn queue_handler(
 }
 ```
 
-If the handler returns an error or a message is not acknowledged, Cloudflare retries up to `max_retries` times with exponential backoff. After all retries are exhausted, the message moves to the dead-letter queue if one is configured.
-
-### Cost
-
-| Tier | Included | Overage |
-|---|---|---|
-| Free | 1M operations/month | — |
-| Paid | 1M operations included | $0.40/M |
+A successful handler implicitly acknowledges the batch. Mark individual failed
+messages for retry, and make consumers idempotent. See [acknowledgement and
+retry semantics](https://developers.cloudflare.com/queues/configuration/batching-retries/).
 
 ---
 
@@ -516,22 +491,10 @@ bindings = [
 
 [[migrations]]
 tag = "v1"
-new_classes = ["RateLimiter"]
+new_sqlite_classes = ["RateLimiter"]
 ```
 
-The Rust implementation uses `#[durable_object]` from the `worker` crate; `patterns/realtime-durable-object/realtime.example.rs` is a complete example.
-
-### Cost
-
-Durable Objects are paid-only — no free tier.
-
-| Resource | Price |
-|---|---|
-| Requests | $0.15/M |
-| Duration | $12.50/M GB-seconds |
-| Storage reads | $0.20/M |
-| Storage writes | $1.00/M |
-| Storage deletes | $0.02/M |
+The Rust implementation uses `#[durable_object]` from the `worker` crate; `patterns/realtime-durable-object/realtime.example.rs` shows the extension point and the application-specific steps to complete.
 
 ---
 
@@ -552,107 +515,24 @@ Request
 
 The main Worker handles every HTTP request. It checks KV for cached responses before hitting D1. Writes go directly to D1. Side effects (emails, webhooks) are enqueued and processed asynchronously. Uploaded files go to R2, with metadata stored in D1.
 
-A `wrangler.toml` for this setup:
-
-```toml
-name = "my-app"
-main = "build/_worker.js"
-compatibility_date = "2026-08-10"
-
-[build]
-command = "bash ./scripts/build-edge.sh"
-
-[assets]
-directory = "./target/site"
-binding = "ASSETS"
-
-[observability]
-enabled = true
-
-[observability.logs]
-enabled = true
-head_sampling_rate = 0.1
-invocation_logs = true
-
-[observability.traces]
-enabled = true
-head_sampling_rate = 0.01
-
-[[d1_databases]]
-binding = "DB"
-database_name = "my-app-db"
-database_id = "<your-database-id>"
-migrations_dir = "migrations"
-
-[[kv_namespaces]]
-binding = "CACHE"
-id = "<your-kv-id>"
-preview_id = "<your-preview-kv-id>"
-
-[[r2_buckets]]
-binding = "STORAGE"
-bucket_name = "my-app-uploads"
-
-[[queues.producers]]
-binding = "JOBS"
-queue = "my-app-jobs"
-
-[[queues.consumers]]
-queue = "my-app-jobs"
-max_batch_size = 10
-max_retries = 3
-```
-
----
+Start with the [tracked Workers configuration](../wrangler.toml) and add only
+the bindings consumed by the application. Keep real identifiers in ignored
+deployment configuration. Update the configuration checks and migration plan
+when extending their contract.
 
 ## Cost Model
 
-All prices are approximate and subject to change. See [Cloudflare pricing](https://www.cloudflare.com/plans/developer-platform/) for current figures.
+Budget for the services you actually enable. Check the provider's current
+allowances, rates and plan eligibility before provisioning.
 
-### Workers
-
-| Tier | Monthly cost | Requests included | CPU time |
-|---|---|---|---|
-| Free | $0 | 100K/day | 10 ms/request |
-| Paid (Standard) | $5 | 10M/month | 30 s/request |
-| Overage (Standard) | — | $0.30/M requests | — |
-
-### D1
-
-| Tier | Storage | Rows read | Rows written |
-|---|---|---|---|
-| Free | 500 MB | 5M/day | 100K/day |
-| Paid | $0.75/GB | $0.001/M | $1.00/M |
-
-### R2
-
-| Tier | Storage | Class A ops | Class B ops | Egress |
-|---|---|---|---|---|
-| Free | 10 GB/month | 1M/month | 10M/month | Free |
-| Paid | $0.015/GB | $4.50/M | $0.36/M | Free |
-
-### KV
-
-| Tier | Reads | Writes | Storage |
-|---|---|---|---|
-| Free | 100K/day | 1K/day | 1 GB |
-| Paid | $0.50/M | $5.00/M | $0.50/GB |
-
-### Queues
-
-| Tier | Operations | Price |
-|---|---|---|
-| Free | 1M/month | $0 |
-| Paid | 1M included | $0.40/M overage |
-
-### Durable Objects
-
-No free tier. Requires Workers Paid plan.
-
-| Resource | Price |
+| Service | Usage to measure |
 |---|---|
-| Requests | $0.15/M |
-| Duration | $12.50/M GB-seconds |
+| [Workers](https://developers.cloudflare.com/workers/platform/pricing/) | Dynamic requests and CPU milliseconds, especially SSR |
+| [D1](https://developers.cloudflare.com/d1/platform/pricing/) | Rows read and written, index maintenance, database count and storage |
+| [R2](https://developers.cloudflare.com/r2/pricing/) | Storage class, operations and retention. Check [2027 changes](https://developers.cloudflare.com/changelog/post/2026-12-08-r2-pricing-update/) when budgeting |
+| [KV](https://developers.cloudflare.com/kv/platform/pricing/) | Reads, writes, deletes, lists and storage |
+| [Queues](https://developers.cloudflare.com/queues/platform/pricing/) | Message size and operations, including retries |
+| [Durable Objects](https://developers.cloudflare.com/durable-objects/platform/pricing/) | Requests, active duration and storage. Free supports SQLite-backed objects |
 
 ---
 
@@ -662,30 +542,29 @@ The public route tree is `/`, `/start`, `/architecture`, `/patterns`, `/lab`, `/
 
 Workers is the default deployment. The separate Pages option below packages the same handler in advanced mode and has its own project, bindings and release proof.
 
-The production configuration samples 10% of invocation logs and 1% of traces. The Worker entry creates a custom span for only the closed `ssr`/`server_function` boundary after static-asset and WebSocket exits. Rust emits one versioned completion record with only closed route/function, method, outcome, status, and duration dimensions; raw paths/queries, identifiers, headers/cookies, bodies, IP/user-agent values, D1 identifiers, and internal error text are forbidden. Sampling makes provider telemetry useful without treating every request as a required retained event. Configuration is only source intent; confirm deployed settings and representative signals through readback after an authorized apply.
+The Workers configuration samples 10% of invocation logs and 1% of traces. The Worker entry creates a custom span for only the closed `ssr`/`server_function` boundary after static-asset and WebSocket exits. Rust emits one versioned completion record with only closed route/function, method, outcome, status, and duration dimensions; raw paths/queries, identifiers, headers/cookies, bodies, IP/user-agent values, D1 identifiers, and internal error text are forbidden. Sampling makes provider telemetry useful without treating every request as a required retained event. Configuration is only source intent; confirm deployed settings and representative signals through readback after an authorized apply.
 
 ```sh
-# Deploy to production
-./scripts/wrangler.sh deploy --config wrangler.production.toml
-
-# Dry run (validate config, don't deploy)
+# Independent accounts only. Inspect the target and dry run before any write.
 ./scripts/wrangler.sh deploy --dry-run --config wrangler.production.toml
 
-# Apply database migrations in production
+# After approval and a recovery checkpoint, apply pending migrations first.
 ./scripts/wrangler.sh d1 migrations apply leptos-cf-db --remote --config wrangler.production.toml
 
-# Tail live logs
-./scripts/wrangler.sh tail
+# Verify the schema before deploying the Worker that depends on it.
+./scripts/wrangler.sh deploy --config wrangler.production.toml
+./scripts/wrangler.sh tail --config wrangler.production.toml
 ```
 
-Apply migrations before or immediately after deploying code that depends on new schema. The migration system is append-only — never modify an existing migration file.
+Use the verified database name after adoption. Keep migrations append-only.
+Confirm the deployed version, bindings and application behavior after release.
 
 For a cfctl-governed account, the commands above are explanatory only. Production mutation follows the governed `cfctl` plan/approval/run/status/readback workflow named in the repository doctrine. `wrangler.production.toml` is an input bound into those plans, never tracked source authority. Keep D1 creation, remote schema application, Worker deployment, provider readback, and live route/telemetry proof as distinct receipts.
 
 
 ## Pages option
 
-The source passes local Workers and Pages runtime qualification, isolated production/preview configuration and native upload compilation. This is local release preparation; provider execution and live runtime acceptance remain separate. See [Pages production qualification](pages-production.md).
+The local gate exercises Workers, Pages, isolated production and preview configurations, and native upload compilation. This is local release preparation; provider execution and live runtime acceptance remain separate. See [Pages production qualification](pages-production.md).
 
 Pages [advanced mode](https://developers.cloudflare.com/pages/functions/advanced-mode/) runs the packaged module worker for all requests and provides `ASSETS`. The output uses a single `_worker.js` so the pinned Wrangler module collector handles the server WASM. The packaging script writes the Pages entry with its asset inventory and copies the workers-rs module graph plus `target/site`; it does not alter the Workers build. It rejects `_routes.json`, so Pages sends all requests to the handler, which denies private module paths and decoded traversal aliases. Server modules live under the reserved `functions/` directory, which the pinned Wrangler excludes from static asset upload while bundling it into the advanced Worker. Do not add route exclusions that bypass that protection. `_headers` supplies the existing static cache policy. The template exposes only `/realtime/socket` as a capability check; shared state still needs a separately owned Durable Object.
 

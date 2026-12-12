@@ -95,14 +95,26 @@ impl RequestObservation {
         }
     }
 
-    /// The closed boundary label, shared by the completion event and the
-    /// trace span around the same request.
-    #[must_use]
-    pub const fn boundary_label(&self) -> &'static str {
-        match self.boundary {
+    /// Keep the SDK span and completion event on the same closed vocabulary.
+    #[cfg(feature = "ssr")]
+    pub async fn trace<F: std::future::Future>(&self, ctx: &worker::Context, work: F) -> F::Output {
+        use worker::{js_sys::Reflect, wasm_bindgen::JsValue};
+
+        // Embedders may omit tracing on the execution context.
+        let context: &worker::worker_sys::Context = ctx.as_ref();
+        if !Reflect::get(context, &JsValue::from_str("tracing")).is_ok_and(|t| t.is_object()) {
+            return work.await;
+        }
+        let boundary = match self.boundary {
             RequestBoundary::Ssr => "ssr",
             RequestBoundary::ServerFunction => "server_function",
-        }
+        };
+        worker::observability::enter_span_async(&format!("leptos.{boundary}"), |span| {
+            span.set_attribute("app.telemetry.schema_version", TELEMETRY_SCHEMA_VERSION)
+                .set_attribute("app.boundary", boundary);
+            work
+        })
+        .await
     }
 
     #[cfg(feature = "ssr")]

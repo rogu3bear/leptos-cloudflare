@@ -11,7 +11,7 @@ Change application behavior while preserving those runtime boundaries.
 2. Use Workers unless the owner selected Pages. Local development needs no
    Cloudflare account, token or cfctl. Do not provision just to run the sample.
 3. Run `./scripts/check-deps.sh`; use `./scripts/bootstrap.sh` for missing build
-   tools. Bootstrap needs Rust/rustup, Bun, Node.js 22+ and `cargo-audit` already
+   tools. Bootstrap needs Rust/rustup, Bun, Node.js 22.19+ and `cargo-audit` already
    installed; the README Quick Start includes the audit-tool installation.
 4. Follow [the playbook](docs/agent-playbook.md) for focused checks. Run
    `./scripts/verify.sh` before release-readiness claims. Missing tools or failed

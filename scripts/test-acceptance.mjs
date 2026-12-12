@@ -80,6 +80,9 @@ try {
   assert.deepEqual(await readFile(join(fixture, "src/components/home_page.rs")), homeBefore);
   for (const [name, bytes] of migrationsBefore) assert.equal(await readFile(join(fixture, "migrations", name), "utf8"), bytes);
   const after = await snapshot();
+  await writeFile(join(fixture, "pages/wrangler.toml"), after[4].replace("sample-app-db", "other-db"));
+  assert.notEqual(run(bun, ["scripts/verify-architecture-contract.mjs"], { cwd: fixture }).exitCode, 0);
+  await writeFile(join(fixture, "pages/wrangler.toml"), after[4]);
   success(run(bun, ["scripts/adoption-lock.mjs"], { cwd: fixture }));
   const names = Bun.TOML.parse(after[1]).package.map(pkg => pkg.name);
   assert.deepEqual(names, [...names].sort(), "adoption preserves canonical Cargo package ordering");
@@ -115,6 +118,17 @@ try {
   assert.match((await snapshot())[1], /^ "inventory [0-9.]+",$/m);
   await adoptProject(fixture, "cli-app");
   assert.equal((await snapshot())[1], preCollision);
+
+  for (const name of ["worker", "wasm-bindgen"]) {
+    await adoptProject(fixture, name);
+    const tools = run("/bin/bash", ["-ec", 'ROOT_DIR=$PWD; source scripts/toolchain.sh; echo "$EXPECTED_WORKER_BUILD_VERSION"; ./scripts/with-wasm-bindgen-cli.sh --expected-version'], { cwd: fixture });
+    success(tools);
+    const packages = Bun.TOML.parse(original[1]).package;
+    const expected = ["worker", "wasm-bindgen"].map(key => packages.find(pkg => pkg.name === key && pkg.source).version);
+    assert.deepEqual(new TextDecoder().decode(tools.stdout).trim().split("\n"), expected);
+    await adoptProject(fixture, "cli-app");
+    assert.equal((await snapshot())[1], preCollision);
+  }
 
   const commentedCargo = (await snapshot())[0].replace("reference-site = false", "reference-site = true # public template");
   await writeFile(join(fixture, "Cargo.toml"), commentedCargo);

@@ -13,8 +13,6 @@ mod route;
 mod session;
 #[cfg(feature = "ssr")]
 mod shell;
-#[cfg(feature = "ssr")]
-mod span;
 
 #[cfg(feature = "ssr")]
 pub(crate) use self::entry::dispatch;

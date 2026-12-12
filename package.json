@@ -1,8 +1,9 @@
 {
   "name": "leptos-cf-tooling",
   "private": true,
+  "engines": { "node": ">=22.19.0" },
   "devDependencies": {
     "@playwright/test": "1.62.1",
-    "wrangler": "4.120.1"
+    "wrangler": "4.173.1"
   }
 }

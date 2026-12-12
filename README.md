@@ -25,7 +25,9 @@ No agent plugin, Cloudflare credential or cfctl installation is required locally
 ## Quick Start (New Project)
 
 Use GitHub's **Use this template** button to create your repository, then clone
-it. To try the reference source directly:
+it. If you downloaded a source archive, extract it into a new directory and
+run `git init` there before bootstrap so the configuration ignore checks work.
+To try the reference source directly:
 
 ```bash
 git clone https://github.com/rogu3bear/leptos-cloudflare.git my-app
@@ -39,9 +41,14 @@ bash ./scripts/build-edge.sh
 ```
 
 Open `http://127.0.0.1:57581`. Bootstrap requires Rust/rustup, Bun and Node.js
-22+ on PATH. Install the required `cargo-audit` as shown above; bootstrap checks
-it and installs the other pinned or lockfile-resolved build tools.
-Wrangler is repository-local; no global Wrangler is needed.
+22.19+ on PATH. Install `cargo-audit` as shown above. Bootstrap uses the
+versions of `worker` and `wasm-bindgen` in `Cargo.lock` to select the build
+tools. A missing or mismatched `worker-build` is installed under `var/cargo-tools`.
+Wrangler is local to this project. See [Cloudflare CLI and Wrangler](docs/edge-deployment.md#cloudflare-cli-and-wrangler)
+before considering a CLI migration.
+
+Open [the task lab](http://127.0.0.1:57581/lab), add a task, reload, and
+check that it persists. Stop the preview before running the full gate.
 
 To name your application, run `./scripts/init.sh my-app` before adding provider
 identity. Then substitute `my-app-db` for `leptos-cf-db` in local commands.
@@ -101,11 +108,13 @@ See [release switches](RELEASE.md#hydration-assets-during-release-switches).
 ```bash
 cargo check --features ssr       # focused server iteration
 cargo fmt --check
+# For a new application only. Use the outgoing bundle ID for upgrades.
+export LEPTOS_RELEASE_BASELINE=first-release
 ./scripts/verify.sh              # complete local release-readiness gate
 ```
 
 The full gate checks adoption/configuration contracts, formatting, Rust tests,
-dependency audit, both WASM builds, asset integrity, WebKit hydration and
+Cargo and Bun dependency audits, both WASM builds, asset integrity, WebKit hydration and
 server-function checks, Workers and Pages runtime boundaries, the prepared
 Pages production bundle and a deployment dry run.
 It performs no live deployment. Missing mandatory tools fail visibly. Current
@@ -147,11 +156,13 @@ include bounded request bodies, nonce-based CSP, anti-framing, session cookies,
 session-scoped sample data and private-module denial. Preserve them when adopting.
 See [SECURITY.md](SECURITY.md) and [CONTRIBUTING.md](CONTRIBUTING.md).
 
-## License
-
-MIT
+## Anonymous writes
 
 Anonymous writes use per-IP admission budgets shared across cookies and users behind one NAT.
 Only a keyed digest is stored; ownership remains session-scoped. Full storage rejects
 new writes without deleting existing records. Apply all local migrations, including
 `0004_anonymous_admission.sql`, before running the updated application.
+
+## License
+
+MIT

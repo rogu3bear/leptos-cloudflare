@@ -6,7 +6,7 @@
     {
       "path": "Cargo.lock",
       "kind": "generated-text",
-      "sha256": "ee967a017720474526a5c722f1c350b64c9f88c73da3b33625f842f27dfa80f9",
+      "sha256": "365a65dea8919cbd7dbfad00b90065f73fbfe378e3b942ef96ec2b74ca5b8971",
       "owner": "Repository Cargo dependency owner",
       "reason": "Cargo-generated dependency resolution; hand edits or dependency removals solely for line count would change integrity or behavior",
       "review": "Every Cargo.lock regeneration or hash change"

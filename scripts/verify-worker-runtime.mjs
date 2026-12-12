@@ -1,5 +1,6 @@
 #!/usr/bin/env bun
 
+import { readTemplates } from "./cloudflare-config.mjs";
 import { existsSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
@@ -8,29 +9,8 @@ import { projectMetadata } from "./project-metadata.mjs";
 import { workerEntry } from "./worker-entry.mjs";
 
 const root = process.cwd();
-const expectedCompatibilityDate = process.env.EXPECTED_COMPATIBILITY_DATE ?? "2026-08-10";
-const wrangler = await readFile(join(root, "wrangler.toml"), "utf8");
+await readTemplates(root);
 const shimPath = join(root, "build/_worker.js");
-
-function requireSnippet(label, text, snippet) {
-  if (!text.includes(snippet)) {
-    throw new Error(`${label} is missing required snippet: ${snippet}`);
-  }
-}
-
-requireSnippet("wrangler.toml", wrangler, 'main = "build/_worker.js"');
-requireSnippet(
-  "wrangler.toml",
-  wrangler,
-  `compatibility_date = "${expectedCompatibilityDate}"`,
-);
-requireSnippet("wrangler.toml", wrangler, "[assets]");
-requireSnippet("wrangler.toml", wrangler, 'directory = "./target/site"');
-requireSnippet("wrangler.toml", wrangler, 'binding = "ASSETS"');
-requireSnippet("wrangler.toml", wrangler, "[observability.logs]");
-requireSnippet("wrangler.toml", wrangler, "[observability.traces]");
-requireSnippet("wrangler.toml", wrangler, "head_sampling_rate = 0.1");
-requireSnippet("wrangler.toml", wrangler, "head_sampling_rate = 0.01");
 
 if (!existsSync(shimPath)) {
   throw new Error(`missing generated Worker entry: ${shimPath}`);

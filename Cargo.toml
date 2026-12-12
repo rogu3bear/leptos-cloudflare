@@ -1,6 +1,6 @@
 [package]
 name = "leptos-cf"
-version = "0.1.10"
+version = "0.1.11"
 edition = "2021"
 license = "MIT"
 description = "Single-crate Leptos starter for Cloudflare Workers with D1."
@@ -8,7 +8,8 @@ description = "Single-crate Leptos starter for Cloudflare Workers with D1."
 [profile.release]
 opt-level = "s"
 lto = true
-strip = true
+# wasm-bindgen needs the target_features section before wasm-opt runs.
+strip = "debuginfo"
 codegen-units = 1
 
 [lib]
@@ -28,10 +29,10 @@ leptos_meta = { version = "0.8" }
 leptos_router = { version = "0.8" }
 send_wrapper = "0.6"
 serde = { version = "1", features = ["derive"] }
-serde_json = "1"
+serde_json = "1.0.157"
 tower-service = "0.3"
-wasm-bindgen = "0.2.121"
-worker = { version = "0.7.5", features = ["http", "axum", "d1"], optional = true }
+wasm-bindgen = "0.2.130"
+worker = { version = "0.9.0", features = ["http", "axum", "d1"], optional = true }
 
 [features]
 hydrate = [

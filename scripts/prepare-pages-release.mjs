@@ -2,20 +2,19 @@
 import { mkdir, readFile, realpath, writeFile, cp } from "node:fs/promises";
 import { basename, dirname, join, resolve } from "node:path";
 import processes from "./preserve-guard-fds.cjs";
+import { pagesTemplate, validDatabaseId, validName } from "./cloudflare-config.mjs";
 import { digest, inventory, validateBuild } from "./build-provenance.mjs";
 
-const name = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/;
-const uuid = /^(?!00000000-0000-0000-0000-000000000000$)[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
 function require(condition, message) { if (!condition) throw new Error(message); }
 
 export function validateIdentity(identity) {
-  require(identity && /^(?!0{32}$)[0-9a-f]{32}$/.test(identity.accountId), "A verified account identity is required");
+  require(typeof identity?.accountId === "string" && /^(?!0{32}$)[0-9a-f]{32}$/.test(identity.accountId), "A verified account identity is required");
   require(Object.keys(identity).every((key) => ["accountId", "projectName", "productionBranch", "productionDatabase", "previewDatabase"].includes(key)), "Identity metadata must not contain credentials or unknown fields");
-  require(name.test(identity.projectName), "Invalid Pages project name");
+  require(validName(identity.projectName), "Invalid Pages project name");
   require(typeof identity.productionBranch === "string" && /^[A-Za-z0-9][A-Za-z0-9._/-]{0,99}$/.test(identity.productionBranch), "Invalid production branch");
   require(!identity.productionBranch.includes("..") && !identity.productionBranch.includes("//") && !identity.productionBranch.includes("/.") && !/[/.]$|\.lock$/.test(identity.productionBranch), "Invalid production branch");
   for (const key of ["productionDatabase", "previewDatabase"]) {
-    require(name.test(identity[key]?.name) && uuid.test(identity[key]?.id), `Invalid ${key} identity`);
+    require(validName(identity[key]?.name) && validDatabaseId(identity[key]?.id), `Invalid ${key} identity`);
     require(Object.keys(identity[key]).every((field) => ["name", "id"].includes(field)), `Unexpected ${key} metadata`);
   }
   require(identity.productionDatabase.id !== identity.previewDatabase.id && identity.productionDatabase.name !== identity.previewDatabase.name, "Production and preview D1 identities must be distinct");
@@ -23,13 +22,7 @@ export function validateIdentity(identity) {
 
 export function renderPagesConfig(source, identity) {
   validateIdentity(identity);
-  const template = Bun.TOML.parse(source);
-  require(Object.keys(template).every((key) => ["name", "pages_build_output_dir", "compatibility_date", "d1_databases"].includes(key)), "Reconcile customized Pages template before release");
-  require(template.pages_build_output_dir === "../target/pages" && /^\d{4}-\d{2}-\d{2}$/.test(template.compatibility_date), "Unexpected Pages output or compatibility contract");
-  const db = template.d1_databases;
-  require(db?.length === 1 && db[0].binding === "DB" && db[0].migrations_dir === "../migrations"
-    && db[0].database_id === "00000000-0000-0000-0000-000000000000" && db[0].preview_database_id === db[0].database_id, "Pages template must remain provider-neutral");
-  require(Object.keys(db[0]).every((key) => ["binding", "database_name", "database_id", "preview_database_id", "migrations_dir"].includes(key)), "Reconcile customized Pages D1 binding before release");
+  const template = pagesTemplate(source);
   const binding = (database) => `binding = "DB"\ndatabase_name = ${JSON.stringify(database.name)}\ndatabase_id = ${JSON.stringify(database.id)}\npreview_database_id = ${JSON.stringify(identity.previewDatabase.id)}\nmigrations_dir = "./migrations"\n`;
   return `name = ${JSON.stringify(identity.projectName)}\npages_build_output_dir = "./public"\ncompatibility_date = ${JSON.stringify(template.compatibility_date)}\n\n[[d1_databases]]\n${binding(identity.productionDatabase)}\n[[env.preview.d1_databases]]\n${binding(identity.previewDatabase)}`;
 }
@@ -78,6 +71,8 @@ export async function preparePagesRelease(root, output, identity) {
   const packageName = Bun.TOML.parse(await readFile(join(root, "Cargo.toml"), "utf8")).package.name;
   require(pack.operation?.length === 1 && pack.operation[0].id === `${packageName}.d1-migrations-apply`, "Reconcile the owned migration operation before release");
   const operation = pack.operation[0];
+  const wranglerVersion = JSON.parse(await readFile(join(root, "package.json"), "utf8")).devDependencies.wrangler;
+  require(operation.wrangler_version === wranglerVersion, "Migration operation and local Wrangler pin disagree");
   const migrations = await inventory(root, ["migrations"]);
   require(JSON.stringify(migrations.map((file) => [file.path, `sha256:${file.sha256}`])) === JSON.stringify(operation.migration.map((file) => [file.path, file.sha256])), "Migration set differs from the owned operation pack");
   // Exclusive creation preserves every existing output and any incomplete prior attempt.
@@ -106,7 +101,7 @@ export async function preparePagesRelease(root, output, identity) {
   require(JSON.stringify(build) === JSON.stringify(await validateBuild(root)), "Build changed during Pages preparation");
   const files = await inventory(output, ["package.json", "wrangler.toml", "public", "migrations", "production.bundle", "preview.bundle", "production.metadata.json", "preview.metadata.json"]);
   const manifest = { schema: 1, source: build.source, identity, compatibilityDate: Bun.TOML.parse(config).compatibility_date, compatibilityFlags: [],
-    wranglerVersion: JSON.parse(await readFile(join(root, "package.json"), "utf8")).devDependencies.wrangler,
+    wranglerVersion,
     buildReceipt: digest(JSON.stringify(build)), files, migrationOperationId: operation.id, migrationPackHash: digest(packBytes), migrationAssertions: operation.assertion,
     commands: commandPlan(identity, build.source) };
   await writeFile(join(output, "release.json"), JSON.stringify(manifest, null, 2) + "\n", { flag: "wx", mode: 0o600 });

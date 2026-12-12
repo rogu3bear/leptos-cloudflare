@@ -4,7 +4,6 @@
 use super::{
     realtime,
     route::{self, EdgeManifest, Route},
-    span,
 };
 use std::cell::OnceCell;
 use worker::{
@@ -105,18 +104,15 @@ async fn application(
         request.uri().path(),
         request.method().as_str(),
     );
-    span::in_span(ctx, observation.boundary_label(), async move {
-        let result = super::handle(request, env).await;
-        observation.finish(
-            result
-                .as_ref()
-                .ok()
-                .map(|response| response.status().as_u16()),
-            result.is_err(),
-        );
-        worker::response_to_wasm(result?)
-    })
-    .await
+    let result = observation.trace(ctx, super::handle(request, env)).await;
+    observation.finish(
+        result
+            .as_ref()
+            .ok()
+            .map(|response| response.status().as_u16()),
+        result.is_err(),
+    );
+    worker::response_to_wasm(result?)
 }
 
 fn with_manifest<T>(decide: impl FnOnce(&EdgeManifest) -> T) -> worker::Result<T> {

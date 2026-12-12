@@ -6,6 +6,7 @@ import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { strict as assert } from "node:assert";
+import { pagesTemplate, workersTemplate, placeholderId } from "./cloudflare-config.mjs";
 import { projectMetadata } from "./project-metadata.mjs";
 
 async function reservePort() {
@@ -100,21 +101,27 @@ export async function withLocalPreview({ root = process.cwd(), pages = false, mi
   const port = await reservePort();
   const inspectorPort = await reservePort();
   const origin = `http://127.0.0.1:${port}`;
-  const config = [
-    'name = "leptos-cf-boundary-test"',
-    pagesMode ? `pages_build_output_dir = ${JSON.stringify(pagesOutput)}` : `main = ${JSON.stringify(mainEntrypoint)}`,
-    'compatibility_date = "2026-08-10"',
-    "",
-    ...(pagesMode ? [] : ["[assets]", `directory = ${JSON.stringify(assetDirectory)}`, 'binding = "ASSETS"']),
-    "",
-    "[[d1_databases]]",
-    'binding = "DB"',
-    'database_name = "leptos-cf-boundary-test"',
-    'database_id = "00000000-0000-0000-0000-000000000000"',
-    `migrations_dir = ${JSON.stringify(resolve(root, "migrations"))}`,
-    "",
-  ].join("\n");
-  if (!pagesReleaseDirectory) await writeFile(configPath, config);
+  if (!pagesReleaseDirectory) {
+    const template = pagesMode
+      ? pagesTemplate(await readFile(join(root, "pages/wrangler.toml"), "utf8"))
+      : workersTemplate(await readFile(join(root, "wrangler.toml"), "utf8"));
+    const config = [
+      'name = "leptos-cf-boundary-test"',
+      pagesMode ? `pages_build_output_dir = ${JSON.stringify(pagesOutput)}` : `main = ${JSON.stringify(mainEntrypoint)}`,
+      `compatibility_date = ${JSON.stringify(template.compatibility_date)}`,
+      ...(template.compatibility_flags ? [`compatibility_flags = ${JSON.stringify(template.compatibility_flags)}`] : []),
+      "",
+      ...(pagesMode ? [] : ["[assets]", `directory = ${JSON.stringify(assetDirectory)}`, 'binding = "ASSETS"']),
+      "",
+      "[[d1_databases]]",
+      'binding = "DB"',
+      'database_name = "leptos-cf-boundary-test"',
+      `database_id = "${placeholderId}"`,
+      `migrations_dir = ${JSON.stringify(resolve(root, "migrations"))}`,
+      "",
+    ].join("\n");
+    await writeFile(configPath, config);
+  }
   const databaseName = Bun.TOML.parse(await readFile(configPath, "utf8")).d1_databases[0].database_name;
 
   if (migrate) {

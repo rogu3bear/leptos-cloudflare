@@ -6,24 +6,32 @@ import { EDGE_MANIFEST_GLOBAL } from "./worker-entry.mjs";
 const PROBE_PATH = "/__span_probe__";
 const RETIRED_PATH = "/api/create_todo1";
 
-// Test-only entry. It hands the built Worker a recording `ctx.tracing`, so the
-// span contract is observed on the real request handler instead of a mock of it.
+// Test-only entry. Record the SDK's calls while delegating to real runtime
+// spans, including their lifetime and async context propagation.
 // `?head=<path>` returns the handler's own status and headers, which the local
 // HTTP proxy would otherwise filter (it drops `Upgrade` from a 426). `aliases`
 // extends the routing data before the first request reads it, so a retired
 // server-function URL is exercised even when no retained client needs one.
 function probeEntry(buildEntry, aliases) {
-  return `import Worker from ${JSON.stringify(buildEntry)};
+  return `import { tracing } from "cloudflare:workers";
+import Worker from ${JSON.stringify(buildEntry)};
 const routing = globalThis.${EDGE_MANIFEST_GLOBAL};
 globalThis.${EDGE_MANIFEST_GLOBAL} = Object.freeze({ ...routing, aliases: { ...routing.aliases, ...${JSON.stringify(aliases)} } });
 const spans = [];
 let enabled = true;
-const tracing = {
-  enterSpan(name, callback, ...args) {
-    const attributes = {};
-    spans.push({ name, attributes });
-    return callback({ setAttribute(key, value) { attributes[key] = value; } }, ...args);
-  },
+const startSpan = tracing.startSpan.bind(tracing);
+tracing.startSpan = (name, ...args) => {
+  const span = startSpan(name, ...args);
+  const record = { name, attributes: {}, ended: false };
+  spans.push(record);
+  const set = span.setAttribute.bind(span);
+  const end = span.end.bind(span);
+  span.setAttribute = (key, value) => {
+    record.attributes[key] = value;
+    return set(key, value);
+  };
+  span.end = () => { record.ended = true; return end(); };
+  return span;
 };
 export default class extends Worker {
   constructor(ctx, env) {
@@ -70,6 +78,7 @@ export async function testMissingRoutingData(root) {
 
 const span = (boundary) => ({
   name: `leptos.${boundary}`,
+  ended: true,
   attributes: { "app.telemetry.schema_version": 1, "app.boundary": boundary },
 });
 
