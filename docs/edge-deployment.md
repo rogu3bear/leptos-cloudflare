@@ -112,9 +112,22 @@ opt-level = "s"    # optimize for binary size, not speed
 lto = true         # cross-crate inlining; eliminates dead code across crate boundaries
 strip = "debuginfo" # retain target features for wasm-bindgen
 codegen-units = 1  # single codegen unit enables more aggressive LTO
+
+[package.metadata.wasm-pack.profile.release]
+wasm-opt = ["-O", "--strip-debug"]
 ```
 
-`opt-level = "s"` trades some runtime performance for a smaller binary. `lto = true` with `codegen-units = 1` allows the compiler to eliminate dead code across the entire dependency graph — critical when pulling in large crates like axum. Strip debug information while preserving the target features that wasm-bindgen reads before optimization.
+The compiler retains the target feature declarations that wasm-bindgen needs.
+After binding, worker-build runs wasm-opt without retaining the large Rust
+function name section. Keep that order when changing tools. Use a separate
+profiling build when you need readable symbols.
+
+Rust can also embed source paths in panic messages. On the default build,
+`scripts/build-edge.sh` adds a [path remapping flag](https://doc.rust-lang.org/rustc/remap-source-paths.html)
+for an absolute home directory without whitespace. Check custom Cargo and
+Rustup locations, homes with spaces, and any [higher-priority Rust flags](https://doc.rust-lang.org/cargo/reference/config.html#buildrustflags)
+separately. Inspect client assets before publishing. Retained bundles are
+immutable and keep the paths from their original build.
 
 If you add dependencies and start hitting the size limit, `cargo bloat` (installed separately) can identify which crates are contributing the most weight.
 

@@ -12,6 +12,11 @@ lto = true
 strip = "debuginfo"
 codegen-units = 1
 
+# worker-build keeps the large Rust name section with its default --debuginfo.
+# Strip it only after wasm-bindgen has inspected the compiler's target features.
+[package.metadata.wasm-pack.profile.release]
+wasm-opt = ["-O", "--strip-debug"]
+
 [lib]
 crate-type = ["cdylib", "rlib"]
 

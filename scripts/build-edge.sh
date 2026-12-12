@@ -6,6 +6,12 @@ source "$ROOT_DIR/scripts/toolchain.sh"
 
 cd "$ROOT_DIR"
 
+# Rust includes source paths in panic messages even without debug symbols.
+# Target flags are space-delimited. Never split a home path into more flags.
+if [[ "${HOME:-}" == /* && "$HOME" != / && "$HOME" != *[[:space:]]* ]]; then
+  export CARGO_TARGET_WASM32_UNKNOWN_UNKNOWN_RUSTFLAGS="${CARGO_TARGET_WASM32_UNKNOWN_UNKNOWN_RUSTFLAGS:+$CARGO_TARGET_WASM32_UNKNOWN_UNKNOWN_RUSTFLAGS }--remap-path-prefix=$HOME=/builder"
+fi
+
 if ! cargo leptos --version >/dev/null 2>&1; then
   printf '[build-edge] cargo-leptos %s is required. Run ./scripts/bootstrap.sh first.\n' "$EXPECTED_CARGO_LEPTOS_VERSION" >&2
   exit 1

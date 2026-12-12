@@ -11,6 +11,8 @@
   labels closed and check span completion on the built handler.
 - Update vulnerable Rust and JavaScript dependencies. Run both dependency
   audits during release verification.
+- Strip release Worker symbols after wasm-bindgen and remap default home
+  paths in new WebAssembly builds.
 - Show complete setup commands on phones and use the adopted project's D1
   name. Update deployment, cost and rollback guidance.
 

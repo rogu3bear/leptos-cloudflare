@@ -9,6 +9,9 @@ Use this checklist before tagging or announcing a public template release.
 - `build/`, `target/`, `var/`, `.wrangler/`, `.env`, and `.dev.vars*` are ignored.
 - Tracked `wrangler.toml` keeps placeholder D1 IDs permanently; `wrangler.production.toml` is gitignored.
 - `scripts/test-production-config.mjs` proves that production derivation changes only Worker/D1 identity and preserves Workers SSR, Assets, and observability.
+- Inspect the active WASM artifacts and retained client bundles for local paths
+  before upload. Review [build flags](docs/edge-deployment.md#worker-size-and-the-release-profile)
+  if using a custom compiler environment. Never rewrite retained bytes in place.
 - Browser identity assets stay in sync: `assets/favicon.svg`, `assets/app-icon.svg`, generated PNG app icons, and `assets/site.webmanifest`.
 - The field-guide route tree and the compatibility-only `/todo/:id` path match `src/app.rs` and the public documentation.
 
