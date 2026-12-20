@@ -103,6 +103,14 @@ try {
   success(run("/bin/bash", ["scripts/init.sh", "cli-app"], { cwd: fixture }));
   assert.equal(Bun.TOML.parse((await snapshot())[0]).package.name, "cli-app");
 
+  for (const mode of ["csr", "no-js", "hydrate"]) {
+    success(run("/bin/bash", ["scripts/init.sh", "cli-app", "--render", mode], { cwd: fixture }));
+    assert.equal(Bun.TOML.parse((await snapshot())[0]).package.metadata["leptos-cf"].render, mode);
+    assert.equal((await adoptProject(fixture, "cli-app", mode)).changed, false);
+  }
+  const named = await snapshot();
+  await assert.rejects(adoptProject(fixture, "cli-app", "unknown"), /Choose/);
+  assert.deepEqual(await snapshot(), named);
   const preCollision = (await snapshot())[1];
   await adoptProject(fixture, "inventory");
   assert.match((await snapshot())[1], /^ "inventory [0-9.]+",$/m);

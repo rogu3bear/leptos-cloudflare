@@ -1,6 +1,6 @@
 #!/usr/bin/env bun
 
-import { access, readFile, rename, rm, writeFile } from "node:fs/promises";
+import { access, lstat, readFile, realpath, rename, rm, writeFile } from "node:fs/promises";
 import { constants } from "node:fs";
 import { join } from "node:path";
 import { renameLock, renamedPolicy } from "./adoption-lock.mjs";
@@ -29,11 +29,18 @@ function validateLocalDeployment(source, previous, pages) {
   }
 }
 
-export async function adoptProject(root, name) {
+export async function adoptProject(root, name, render) {
+  root = await realpath(root);
+  if (render !== undefined && !["hydrate", "csr", "no-js"].includes(render)) throw new Error("Choose hydrate, csr or no-js");
   if (!NAME.test(name ?? "")) throw new Error("project name must be 1–60 lowercase letters, digits, or interior hyphens, starting with a letter");
   const { cargo, leptos } = await projectMetadata(root);
   const previous = cargo.package.name;
   const files = { cargo: "Cargo.toml", lock: "Cargo.lock", policy: "file-limits.json", worker: "wrangler.toml", migration: ".cfctl/operations/d1-migrations.toml", pages: "pages/wrangler.toml" };
+  for (const file of Object.values(files)) {
+    const path = join(root, file);
+    const st = await lstat(path);
+    if (!st.isFile() || st.nlink !== 1 || await realpath(path) !== path) throw new Error("Unsafe adoption path: " + file);
+  }
   const originals = Object.fromEntries(await Promise.all(Object.entries(files).map(async ([key, file]) => [key, await readFile(join(root, file), "utf8")])));
   const operation = Bun.TOML.parse(originals.migration).operation;
   validateLocalDeployment(originals.pages, previous, true);
@@ -48,12 +55,17 @@ export async function adoptProject(root, name) {
   if (operation?.length !== 1 || operation[0].id !== `${previous}.d1-migrations-apply`) {
     throw new Error("migration operation identity is customized; reconcile it before adoption");
   }
-  if (name === previous) return { changed: false, name };
+  const current = cargo.package.metadata["leptos-cf"].render;
+  if (name === previous && (!render || render === current)) return { changed: false, name };
 
   const next = { ...originals };
   next.cargo = replaceOnce(next.cargo, `name = "${previous}"`, `name = "${name}"`, "package name");
   next.cargo = replaceOnce(next.cargo, `output-name = "${previous}"`, `output-name = "${name}"`, "output-name");
-  next.lock = renameLock(originals.lock, previous, name);
+  if (render) {
+    next.cargo = replaceOnce(next.cargo, `render = "${current}"`, `render = "${render}"`, "render mode");
+    if (Bun.TOML.parse(next.cargo).package.metadata["leptos-cf"].render !== render) throw new Error("Render mode mismatch");
+  }
+  next.lock = name === previous ? originals.lock : renameLock(originals.lock, previous, name);
   next.policy = renamedPolicy(originals.policy, originals.lock, next.lock);
   const renameDeployment = (source, label) => replaceOnce(
     replaceOnce(source, `name = "${previous}"`, `name = "${name}"`, `${label} name`),
@@ -105,8 +117,11 @@ export async function adoptProject(root, name) {
 
 if (import.meta.main) {
   try {
-    if (process.argv.length !== 3) throw new Error("usage: ./scripts/init.sh <project-name>");
-    const result = await adoptProject(process.cwd(), process.argv[2]);
+    const [name, flag, mode, ...extra] = process.argv.slice(2);
+    if (!name || extra.length || (flag !== undefined && (flag !== "--render" || !mode))) {
+      throw new Error("Usage: ./scripts/init.sh <name> [--render hydrate|csr|no-js]");
+    }
+    const result = await adoptProject(process.cwd(), name, mode);
     console.log(`[init] ${result.changed ? "Adopted" : "Already using"} local project identity ${result.name}; all application code and migrations are preserved.`);
     console.log("[init] No provider resources changed. Follow docs/adopting.md, then run ./scripts/verify.sh before release.");
   } catch (error) {

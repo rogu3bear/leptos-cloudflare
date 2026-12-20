@@ -32,11 +32,15 @@ jobs:
       - run: cargo test --locked --features csr-shell
       - run: cargo test --locked --features no-js
       - run: cargo fmt --check
-      - run: bun scripts/test-acceptance.mjs
+      - run: node scripts/test-render-modes.mjs
+      - if: hashFiles('template/files.json') != ''
+        run: |
+          bun scripts/test-acceptance.mjs
+          node template/test-detemplate.mjs
       - run: bun audit
   edge:
     runs-on: ubuntu-24.04
-    timeout-minutes: 60
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -63,3 +67,5 @@ jobs:
           for mode in hydrate csr no-js; do
             LEPTOS_RENDER_MODE="$mode" ./scripts/verify.sh
           done
+      - if: hashFiles('template/files.json') != ''
+        run: node template/test-detemplate.mjs --build

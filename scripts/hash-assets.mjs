@@ -44,8 +44,7 @@ async function removeStaleHashedFiles(pkgDir, outputName, extension) {
   }
 }
 
-async function main() {
-  const { render, leptos, assetPrefix, paths } = await projectMetadata();
+export async function fingerprintSite({ render, leptos, assetPrefix, paths }) {
   const outputName = leptos["output-name"];
   const siteRoot = paths.site;
   const pkgDir = paths.pkg;
@@ -107,7 +106,7 @@ async function main() {
 }
 
 if (import.meta.main) {
-  main().catch((error) => {
+  fingerprintSite(await projectMetadata()).catch((error) => {
     console.error(`[hash-assets] ${error.message}`);
     process.exit(1);
   });

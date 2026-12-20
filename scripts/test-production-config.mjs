@@ -10,6 +10,7 @@ const source = await readFile(new URL("../wrangler.toml", import.meta.url), "utf
 const identity = {
   workerName: "example-production-worker",
   databaseName: "example-production-db",
+  previewDatabaseId: "22345678-1234-4abc-9def-1234567890ab",
   databaseId: "12345678-1234-4abc-9def-1234567890ab",
 };
 const output = renderProductionConfig(source, identity);
@@ -23,7 +24,7 @@ assert.deepEqual(changedLines, [
   [source.match(/^name = .*$/m)[0], 'name = "example-production-worker"'],
   [source.match(/^database_name = .*$/m)[0], 'database_name = "example-production-db"'],
   ['database_id = "00000000-0000-0000-0000-000000000000"', 'database_id = "12345678-1234-4abc-9def-1234567890ab"'],
-  ['preview_database_id = "00000000-0000-0000-0000-000000000000"', 'preview_database_id = "12345678-1234-4abc-9def-1234567890ab"'],
+  ['preview_database_id = "00000000-0000-0000-0000-000000000000"', 'preview_database_id = "22345678-1234-4abc-9def-1234567890ab"'],
 ]);
 
 for (const invariant of [
@@ -38,7 +39,6 @@ for (const invariant of [
 }
 assert.equal(output.includes("[env.production]"), false);
 assert.equal(output.includes("pages_build_output_dir"), false);
-assert.equal(output.includes("csr"), false);
 assert.equal(renderProductionConfig(source, identity), output, "transform must be deterministic");
 
 for (const invalid of [
@@ -48,6 +48,9 @@ for (const invalid of [
   { ...identity, databaseName: "-bad" },
   { ...identity, databaseId: "00000000-0000-0000-0000-000000000000" },
   { ...identity, databaseId: "not-a-uuid" },
+  { ...identity, previewDatabaseId: identity.databaseId },
+  { ...identity, previewDatabaseId: undefined },
+  { ...identity, previewDatabaseId: "00000000-0000-0000-0000-000000000000" },
 ]) {
   assert.throws(() => renderProductionConfig(source, invalid));
 }

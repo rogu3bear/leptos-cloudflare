@@ -7,8 +7,9 @@ export async function projectMetadata(root = process.cwd()) {
   }
   const cargo = Bun.TOML.parse(await readFile(join(root, "Cargo.toml"), "utf8"));
   const leptos = cargo.package?.metadata?.leptos;
-  const render = process.env.LEPTOS_RENDER_MODE ?? cargo.package?.metadata?.["leptos-cf"]?.render;
-  if (!leptos || !["hydrate", "csr", "no-js"].includes(render)) {
+  const configured = cargo.package?.metadata?.["leptos-cf"]?.render;
+  const render = process.env.LEPTOS_RENDER_MODE ?? configured;
+  if (!leptos || ![configured, render].every(mode => ["hydrate", "csr", "no-js"].includes(mode))) {
     throw new Error("Choose hydrate, csr or no-js in Cargo.toml or LEPTOS_RENDER_MODE");
   }
   if (!/^[a-z][a-z0-9-]*$/.test(leptos["output-name"])) {

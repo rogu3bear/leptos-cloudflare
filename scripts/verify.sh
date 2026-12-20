@@ -15,6 +15,8 @@ if ! command -v cargo-audit >/dev/null 2>&1; then
 fi
 bun ./scripts/hydration-history.mjs check-baseline
 bun ./scripts/test-acceptance.mjs
+node ./template/test-detemplate.mjs
+node ./scripts/test-render-modes.mjs
 bun ./scripts/test-asset-fingerprints.mjs
 bun ./scripts/test-hydration-history.mjs
 bun ./scripts/test-pages-package.mjs

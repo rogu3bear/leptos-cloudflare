@@ -1,0 +1,10 @@
+{
+  "template/sample.rs": "4be3ee3c0409b47708346f6920ee6f31f409dcd4aa9195e7b55b9625524b095a",
+  "template/admission.mjs": "ad80b4ac75d1c7047104c83eec14001d8531d14b8105e2e8a1d9d80284fca528",
+  "template/browser.cjs": "8563e0fb67e3fa38bb3019f77a1ec2622ea0a4fd7bbc97a3156eb8b16e898128",
+  "template/detemplate.mjs": "95aa16b888553dd466a299715572d18d8d7d58b8eb629a003fe19bc0f48b2727",
+  "template/test-detemplate.mjs": "f5d622bd4e0af1e6a20356a52ab1b69957cb1ccb0bee7b5edb1432ad18f15b9a",
+  "scripts/init.sh": "99499c768d0af012b37b3dc1451e23c2a5e76ca951cc5f18b79fa2f966174bee",
+  "scripts/init-project.mjs": "8a36438da851e8b35dd7d6348d4af191ebbb55e6f3096ffd95392d4ae2a0a29f",
+  "scripts/test-acceptance.mjs": "412a858ce659b24157f0efff7f28b71b8a5b1c3e5a8ed9addadd7fc2ef31a95e"
+}

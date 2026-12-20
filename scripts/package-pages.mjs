@@ -85,7 +85,9 @@ await Promise.all([access("build/index.js", constants.R_OK), access("build/index
 await mkdir(destination, { recursive: true });
 if (await realpath(destination) !== actualDestination) throw new Error("Pages output path changed during preparation");
 if ((await readdir(destination)).length) throw new Error("Pages output directory must be empty");
-await cp(site, destination, { recursive: true, errorOnExist: true, force: false });
+for (const child of await readdir(site)) {
+  await cp(join(site, child), join(destination, child), { recursive: true, errorOnExist: true, force: false });
+}
 // Wrangler excludes the root functions directory from the static upload map.
 // Advanced mode still bundles imports from it into the Worker module graph.
 const workerDir = join(destination, "functions");
