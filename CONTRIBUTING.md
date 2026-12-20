@@ -18,8 +18,8 @@ for feature in hydrate csr; do
 done
 ```
 
-Template maintainers also run `bun scripts/test-acceptance.mjs` and `node template/test-detemplate.mjs`. Review every change to a removable file before updating its SHA-256 in `template/files.json`. The inventory protects adopters' edits. Never regenerate it in an app to force a deletion.
+If the template directory is present, run `node template/admission.mjs`, `bun scripts/test-acceptance.mjs` and `node template/test-detemplate.mjs`. Review every change to a removable file before updating its SHA-256 in `template/files.json`. The inventory protects adopters' edits. Never regenerate it in an app to force a deletion.
 
-Run `node template/test-detemplate.mjs --build` with the full toolchain to exercise an initialized, detemplated copy. The test creates a temporary Git repository, preserves a user component and the migration files, and runs the resulting app's release gate.
+Before removing the sample, run `node template/test-detemplate.mjs --build` with the full toolchain to exercise an initialized, detemplated copy. The test creates a temporary Git repository, preserves a user component and the migration files, and runs the resulting app's release gate.
 
 Run [release verification](RELEASE.md) for every mode affected by the change. Include the exact source revision, test results, missing evidence and any API or migration compatibility decisions in the review. Report security concerns [privately](SECURITY.md).

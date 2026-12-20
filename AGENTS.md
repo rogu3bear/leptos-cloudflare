@@ -4,7 +4,7 @@ Read [README.md](README.md), check `git status --short` and preserve existing ed
 
 ## Scope
 
-- App routes and views live in `src/app.rs`. Keep product code outside `template/`. The sample and its setup scripts have a fixed removal inventory. Follow [adoption](docs/adopting.md).
+- App routes and views live in `src/app.rs`. Follow [the application guide](docs/application.md). If `template/` exists, keep product code outside its removal inventory.
 - `src/lib.rs` selects the browser entry and Worker handler. Keep method, origin, body, cookie, CSP, session ownership, private-module and static asset checks in `src/edge/`. Server-only D1 access belongs in `src/server/`.
 - Use `scripts/build-edge.sh` for all three modes. Workers loads `build/_worker.js` with `ASSETS` bound to `target/site`. Pages uses `scripts/package-pages.mjs`. Keep both configurations and tests aligned.
 - Keep `migrations/` append-only. Update `.cfctl/operations/d1-migrations.toml` with each new migration. Removing a sample never authorizes deleting data or rewriting a deployed schema.

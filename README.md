@@ -12,7 +12,7 @@ The starter has one page and one optional task form. Submitting it writes to loc
 
 ## Local start
 
-Use a Git checkout, stable Rust with rustup and rustfmt, Bun 1.3.14 and Node.js 22.19 or later. Local development needs no account or token. Start with a new copy and choose the name before binding resources.
+Use a Git checkout, stable Rust with rustup and rustfmt, Bun 1.3.14 and Node.js 22.19 or later. Local development needs no account or token. Start with a new copy and choose a name before binding resources. Use 1–60 lowercase letters, digits or interior hyphens, starting with a letter.
 
 ```bash
 ./scripts/init.sh my-app --render hydrate
@@ -27,9 +27,15 @@ Open [localhost](http://127.0.0.1:57581/). If you skipped initialization, the lo
 
 Set `render` in `[package.metadata.leptos-cf]` in Cargo.toml for a persistent choice. To try another mode, export `LEPTOS_RENDER_MODE=csr` or `LEPTOS_RENDER_MODE=no-js` before the build and local server commands. Unset it to return to the project setting. Each build replaces `target/site`.
 
+Initialization updates the Cargo package, output name, lockfile, inventory digest, local Wrangler configurations and migration operation ID. It refuses bound or customized deployments. It does not provision or migrate resources.
+
 ## Build your app
 
-Edit [the routes and page](src/app.rs), [the stylesheet](style/main.css) and [the browser test](scripts/browser/application-check.cjs). Keep application code outside the removable sample directory. Use the [adoption guide](docs/adopting.md) for names, forms, Pages preview and removal.
+Edit [the routes and page](src/app.rs), [the stylesheet](style/main.css) and [the browser test](scripts/browser/application-check.cjs). See [application development](docs/application.md) for forms, route tests and Pages preview.
+
+## Remove the sample
+
+Keep your code outside `template/`. Replace the sample form in `src/app.rs` or leave its exact component line in place for automatic removal. Preserve the sample module declaration, browser-test hook and verification hooks until removal. Commit the app first.
 
 ```bash
 node template/detemplate.mjs             # preview
@@ -37,7 +43,9 @@ node template/detemplate.mjs --apply     # from a clean, committed checkout
 git diff
 ```
 
-Removal keeps the application, Git index, Cloudflare configuration, migrations and release checks. It removes the sample endpoint, setup scripts and its own command. Replace this README with the application's operating instructions.
+The preview lists every edited or removed path. Apply requires a clean Git root, tracked files, matching SHA-256 values and unambiguous hooks. Unexpected files, edited sample files and links stop the operation. Move custom logic into app-owned files before reconciling any edits. There is no force flag.
+
+The command edits only the working tree. It removes the sample module and form, sample tests, initializer and removal tooling. It leaves the app, runtime, release checks, bindings, lockfiles, migration history and existing data in place. An unchanged README becomes a local runbook for the app. A customized README stays untouched. Review the diff and run [the release checks](RELEASE.md) before shipping. Use a new, reviewed migration for any data cleanup.
 
 For a new app with no previous release, run `LEPTOS_RELEASE_BASELINE=first-release ./scripts/verify.sh`. Existing deployments need the [upgrade procedure](RELEASE.md). The previous example routes and session-cookie contract have changed.
 

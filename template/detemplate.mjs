@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { lstatSync, readFileSync, realpathSync, readdirSync } from "node:fs";
+import { existsSync, lstatSync, readFileSync, realpathSync, readdirSync } from "node:fs";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -19,7 +19,7 @@ const inventory = "template/files.json";
 const hooks = {
   "src/lib.rs": '#[path = "../template/sample.rs"]\nmod sample;\n',
   "src/app.rs": "        <crate::sample::TaskForm/>\n",
-  "scripts/verify.sh": "bun ./scripts/test-acceptance.mjs\nnode ./template/test-detemplate.mjs\n",
+  "scripts/verify.sh": "bun ./scripts/test-acceptance.mjs\nnode ./template/admission.mjs\nnode ./template/test-detemplate.mjs\n",
   "scripts/browser/application-check.cjs": "  await require('../../template/browser.cjs')({ page });\n",
 };
 const args = process.argv.slice(2);
@@ -44,7 +44,7 @@ function clean() {
 }
 if (apply) clean();
 const pins = JSON.parse(read(inventory));
-assert.deepEqual(Object.keys(pins).sort(), [...owned].sort(), "Inventory differs from the fixed deletion list");
+assert.deepEqual(Object.keys(pins).sort(), [...owned, "README.md"].sort(), "Inventory differs from the fixed deletion list");
 const files = [...owned, inventory];
 assert.deepEqual(readdirSync("template").sort(),
   files.filter(path => path.startsWith("template/")).map(path => path.slice(9)).sort(),
@@ -63,6 +63,24 @@ for (const [path, hook] of Object.entries(hooks)) {
   const after = before.replace(hook, "");
   assert(!after.includes("crate::sample") && !after.includes("template/sample.rs"), "Review remaining sample dependency: " + path);
   changes.set(path, [before, after]);
+}
+
+// Leave a custom README alone, even when its author kept template commands.
+if (existsSync("README.md") && git(["ls-files", "--", "README.md"]).trim()) {
+  const before = read("README.md");
+  if (digest(before) === pins["README.md"]) {
+    const name = read("Cargo.toml").match(/^name = "([a-z][a-z0-9-]*)"$/m)?.[1];
+    assert(name, "Write the application README before removing a customized project");
+    changes.set("README.md", [before, [
+      "# " + name, "",
+      "Run the local Worker with stable Rust, rustup, Bun 1.3.14 and Node.js 22.19 or later.", "",
+      "```bash", "cargo install cargo-audit --locked", "./scripts/bootstrap.sh",
+      "CI=1 ./scripts/wrangler.sh d1 migrations apply DB --local",
+      "bash ./scripts/build-edge.sh", "./scripts/wrangler.sh dev --local --ip 127.0.0.1 --port 57581", "```", "",
+      "Use the render setting in Cargo.toml or export LEPTOS_RENDER_MODE as hydrate, csr or no-js.", "",
+      "[Application guide](docs/application.md) · [Verification](RELEASE.md) · [Security](SECURITY.md)", "",
+    ].join("\n")]);
+  }
 }
 
 function lines(text, prefix) {

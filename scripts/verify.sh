@@ -1,10 +1,5 @@
 #!/usr/bin/env bash
-#
-# Full release readiness verification for the leptos-cf template.
-#
-# This is the single local command for release readiness.
-# Run it before pushing, opening a PR, or claiming a change is complete.
-#
+# Local release gate for the selected render mode.
 set -euo pipefail
 
 cd "$(dirname "$0")/.."
@@ -15,6 +10,7 @@ if ! command -v cargo-audit >/dev/null 2>&1; then
 fi
 bun ./scripts/hydration-history.mjs check-baseline
 bun ./scripts/test-acceptance.mjs
+node ./template/admission.mjs
 node ./template/test-detemplate.mjs
 node ./scripts/test-render-modes.mjs
 bun ./scripts/test-asset-fingerprints.mjs

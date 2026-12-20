@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
-import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { copyFileSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 
@@ -21,8 +21,9 @@ const apply = ["--apply"];
 try {
   const tracked = execFileSync("git", ["ls-files", "-z"], { encoding: "utf8" }).split("\0").filter(Boolean);
   for (const file of tracked) {
-    if (!/^(?:template\/|src\/|scripts\/|migrations\/|assets\/|style\/|pages\/|\.cfctl\/|\.cargo\/|\.gitignore$|Cargo\.|bun.lock$|package.json$|wrangler.toml$|file-limits.json$)/.test(file)) continue;
+    if (!/^(?:template\/|src\/|scripts\/|migrations\/|assets\/|style\/|pages\/|\.cfctl\/|\.cargo\/|\.gitignore$|Cargo\.|bun.lock$|package.json$|wrangler.toml$|file-limits.json$|README\.md$)/.test(file)) continue;
     mkdirSync(dirname(join(dir, file)), { recursive: true });
+    assert(lstatSync(file).isFile(), "Expected regular tracked source: " + file);
     copyFileSync(file, join(dir, file));
   }
   git("init", "-q");
@@ -55,13 +56,31 @@ try {
   run([], false);
   rmSync(join(dir, "template/sample.rs"));
   write("template/sample.rs", sample);
-  write("src/app.rs", custom.replace("<crate::sample::TaskForm/>", "<crate::sample::Custom/>"));
+  write("src/app.rs", custom + "// crate::sample::Custom\n");
   run([], false);
+  write("src/app.rs", custom.replace("        <crate::sample::TaskForm/>\n", ""));
+  assert(!run([]).includes("edit   src/app.rs"));
   write("src/app.rs", custom);
   const before = read("Cargo.toml");
+  const originalReadme = existsSync(join(dir, "README.md")) ? read("README.md") : null;
+  if (originalReadme) {
+    write("README.md", "Owned by the application.\n");
+    commit();
+    assert(!run([]).includes("edit   README.md"));
+    write("README.md", originalReadme);
+    commit();
+  }
   run(apply);
   assert.equal(git("diff", "--cached", "--stat"), "");
   assert.equal(read("Cargo.toml"), before);
+  if (originalReadme) {
+    const pins = JSON.parse(readFileSync("template/files.json", "utf8"));
+    const { createHash } = await import("node:crypto");
+    if (createHash("sha256").update(originalReadme).digest("hex") === pins["README.md"]) {
+      assert(!read("README.md").includes("detemplate"));
+      assert(read("README.md").includes("scripts/build-edge.sh"));
+    } else assert.equal(read("README.md"), originalReadme);
+  }
   assert.equal(read("src/app.rs"), custom.replace("        <crate::sample::TaskForm/>\n", ""));
   assert.equal(read("src/owned.rs"), "// application code\n");
   for (const [file, data] of migrations) assert.equal(read(file), data);

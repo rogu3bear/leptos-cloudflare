@@ -123,7 +123,7 @@ if (import.meta.main) {
     }
     const result = await adoptProject(process.cwd(), name, mode);
     console.log(`[init] ${result.changed ? "Adopted" : "Already using"} local project identity ${result.name}; all application code and migrations are preserved.`);
-    console.log("[init] No provider resources changed. Follow docs/adopting.md, then run ./scripts/verify.sh before release.");
+    console.log("[init] No provider resources changed. Follow docs/application.md and RELEASE.md before release.");
   } catch (error) {
     console.error(`[init] ${error.message}`);
     process.exitCode = 1;

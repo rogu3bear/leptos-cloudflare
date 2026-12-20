@@ -33,6 +33,7 @@ jobs:
       - run: node scripts/test-render-modes.mjs
       - if: hashFiles('template/files.json') != ''
         run: |
+          node template/admission.mjs
           bun scripts/test-acceptance.mjs
           node template/test-detemplate.mjs
       - if: ${{ !cancelled() }}
