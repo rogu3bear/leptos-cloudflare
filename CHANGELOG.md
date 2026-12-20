@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- Select hydrated SSR, browser-only rendering or synchronous HTML without browser scripts. Workers and Pages use the same application.
+- Replace the field guide, task management, contact and WebSocket examples with one removable form. Initialize a project name and render mode together. Preview or apply sample removal from Git.
+- **Breaking for existing apps.** The old example URLs and functions are gone. HTTPS uses a host-prefixed cookie. Preserve ownership and client compatibility explicitly before [upgrading](RELEASE.md). Migration history is unchanged.
+- Reject ambiguous request metadata and public asset collisions. Separate Workers preview and production D1 bindings. Declare compatible API aliases explicitly.
+
 ## 0.1.11
 
 - Target the December 8 Workers runtime on both Workers and Pages. Upgrade

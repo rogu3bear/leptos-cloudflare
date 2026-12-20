@@ -1,58 +1,22 @@
-# Security Policy
+# Security policy
 
-## Supported Versions
+Report suspected vulnerabilities privately through GitHub security advisories when available, or contact the repository owner privately. Include the revision, affected build mode, platform and observed behavior. Omit credentials, personal data and live database contents. Fixes target the current source on main. Adopters maintain their own releases.
 
-This template is released from `main`. Security fixes are expected to land on `main` first.
+## Default boundaries
 
-## Reporting a Vulnerability
+- Mutations use POST under `/api/`. The Worker checks browser origin or same-origin fetch metadata, accepted media types, duplicate headers and a 4 KiB body limit including streamed requests. Keep GET and HEAD side-effect free. Use explicit local form redirects.
+- Dynamic responses use no-store caching, frame denial, nosniff and a restrictive CSP. Scripted documents get per-request nonces. The no-JS build forbids scripts. Only fingerprinted bundles belong in `/pkg/`.
+- Files under `assets/` become public. Build checks reject reserved names, links, hidden files and selected sensitive formats. Review contents before adding any public file. Workers can serve assets before the handler runs.
+- HTTPS sessions use a host-only, Secure, HttpOnly, SameSite=Lax cookie. Plain HTTP development uses a separate name. The session distinguishes anonymous browsers. Add real authentication, per-operation authorization and tenant checks before storing private user data.
 
-Open a private security advisory on GitHub if available, or contact the maintainer through the repository owner profile. Do not publish exploit details in a public issue before the maintainer has had a reasonable chance to respond.
+## Anonymous writes
 
-## Template Security Model
+The optional sample uses parameterized SQL and checks capacity in the insert. Each anonymous session and each network key can hold 200 tasks. The database limit is 5,000 tasks. Rejection preserves existing rows. These are storage ceilings. Add rate limits, retention and monitoring for a public app.
 
-The starter intentionally ships with:
+The network key uses a database-local secret and Cloudflare's trusted client IP. Missing or invalid metadata prevents writes. Shared addresses share a budget. Keep the admission key private during backup and recovery. Review the [trust boundary](docs/edge-deployment.md#anonymous-admission-prerequisite) before deployment.
 
-- placeholder Cloudflare and D1 identifiers
-- no committed secrets
-- `HttpOnly` session cookies for demo data ownership
-- D1 queries scoped by browser session
-- bounded server-function request bodies
-- CSP, anti-framing, `nosniff`, referrer policy, and no-store dynamic responses
-- hashed immutable static assets served through Workers Assets
-- repo-local `wasm-bindgen-cli` resolved from `Cargo.lock`
+## Secrets and release
 
-New applications built from the template should add their own authentication, authorization, rate limits, audit logging, and production data retention rules before handling real users.
+Keep tokens, account identifiers, D1 IDs and local overrides outside Git. Use [scoped credentials](docs/credentials.md). Check tracked files and history privately for secrets and revoke exposed credentials before cleanup. Avoid logging bodies, form values, cookies or raw addresses. Review the provider's logging, source map and tracing settings for the intended data policy.
 
-## Secret Handling
-
-Use `.dev.vars` for local development secrets. Production credential and
-secret handling follows the selected [credential profile](docs/credentials.md):
-a governed account uses cfctl; an independent public adopter may
-use its standalone Wrangler procedure. Standalone commands are not a fallback
-for a blocked capability in the governed account. Both `.env` and `.dev.vars*`
-are ignored. `.env.example` must remain placeholder-only.
-
-## Release Security Gate
-
-Before a public template release, run:
-
-```bash
-cargo audit
-bun audit
-# Inspect matching tracked paths privately. Keep suspected values out of logs.
-git grep -IlE '(sk_live_|sk_test_|AKIA|ghp_|github_pat_|ca30e922|CLOUDFLARE_API_TOKEN="[A-Za-z0-9_-]{20,}"|[0-9a-f]{32})' -- . ':(exclude)SECURITY.md'
-bash ./scripts/build-edge.sh
-./scripts/wrangler.sh deploy --dry-run
-```
-
-## Anonymous write limits
-
-The demo’s ownership cookie is not an authenticated user or tenant identity.
-Anonymous write budgets use a keyed digest of the Cloudflare-supplied client IP;
-NAT users share budgets and distributed clients can use multiple addresses. Raw
-IP addresses are not stored by admission. Contact limits and inserts are one
-conditional database write; full storage rejects new writes without global eviction.
-The database-local secret is generated with the runtime CSPRNG on first write.
-Keep its table private and preserve it during backup/recovery; do not reset it
-to clear quotas. Quotas do not replace application authentication or layered abuse
-controls. Missing/invalid trusted IP metadata fails closed.
+Run the [release gate](RELEASE.md), including both dependency audits. Inspect advisories, source changes and lockfile integrity together. A passing build alone cannot establish provider configuration or authorization.

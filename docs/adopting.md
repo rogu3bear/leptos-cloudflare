@@ -1,118 +1,39 @@
-# Adopting the starter
+# Start an application
 
-The field guide is a working reference application. Adopt its identity first,
-then replace one application surface while preserving the runtime contracts.
-Local steps require no Cloudflare credential. The adoption tools use Bun
-TOML parsing; the verified toolchain uses Bun 1.3.14.
+Create a repository from this template. Run `./scripts/init.sh my-app --render hydrate` from its root. Use 1–60 lowercase ASCII letters, digits or interior hyphens. Start with a letter. Choose `hydrate`, `csr` or `no-js`.
 
-## Name a fresh clone
+Initialization updates Cargo package and output names, the lockfile and its reviewed digest, both local Wrangler templates and the migration operation ID. It preserves migration contents. It refuses a bound or customized deployment configuration. For an existing deployment, plan the identity change separately. Nothing is provisioned.
+
+## Application code
+
+Share routes in `src/app.rs`. Put application server functions in your own modules. Give each a stable endpoint. Use `crate::server::run` to adapt Worker futures and return public-safe errors. Keep the database binding and query implementation behind the `ssr` feature.
+
+Use ordinary links, explicit POST actions, server-side validation and local redirects for workflows that must work before hydration. The no-JS renderer uses a synchronous HTML pass. Load required data before rendering and pass it into the view. Pending asynchronous resources cannot finish through a client script in this mode. CSR requires JavaScript.
+
+Edit `scripts/browser/application-check.cjs` to exercise a real outcome. The default document test expects one main landmark and a visible first-level heading. Set `LEPTOS_BOUNDARY_DOCUMENT_PATH` to a local route if the primary page moves.
+
+## Pages preview
+
+Build from the repository root using [the local setup](../README.md). Use an empty Pages output directory. The Pages working directory has its own local D1 state.
 
 ```bash
-git clone https://github.com/rogu3bear/leptos-cloudflare.git my-app
-cd my-app
-./scripts/init.sh my-app
-cargo install cargo-audit --locked
-./scripts/bootstrap.sh
+bun scripts/package-pages.mjs target/pages
+cd pages
+CI=1 ../scripts/wrangler.sh d1 migrations apply my-app-db --local
+../scripts/wrangler.sh pages dev ../target/pages --ip 127.0.0.1 --port 57581
 ```
 
-The command changes the root Cargo package and lock entry, Leptos output name,
-Worker and Pages project names, both local D1 names, and repository migration-operation identity together.
-It preserves every source module and migration byte. Names contain 1–60 lower
-case letters, digits, or interior hyphens and begin with a letter. Repeating
-the current name changes nothing. Invalid input, customized identity, a bound
-D1 UUID, or an existing production config is rejected before source writes.
-Ordinary write failures restore already-written identity files; interruption by
-process termination is not a multi-file filesystem transaction, so inspect Git
-and reconcile identity before retrying an interrupted invocation.
+## Remove the sample
 
-A new name also sets `package.metadata.leptos-cf.reference-site = false`.
-This selects the application test profile. SSR/hydration, Worker/Assets,
-CSP, caching, 404 recovery, request guards, dependency audit, and build checks
-remain in `./scripts/verify.sh`. Set it true only when maintaining this reference
-site itself. Application-specific acceptance belongs to your application.
+Keep your code outside `template/`. Replace the sample form in `src/app.rs` or leave its exact component line in place for automatic removal. Preserve the sample module declaration, browser-test hook and verification hooks until removal. Commit the app first.
 
-## Replace a page and exercise a mutation
-
-1. Change the copy and layout in `src/components/home_page.rs`, retaining useful
-   initial HTML with a heading and a `main` landmark from `AppLayout`. Keep the
-   layout inside `Router`. Update title, description, icons, and manifest for
-   your product; they are application identity, not provisioning identity.
-2. Keep `/lab` while validating the first cutover. Apply the existing migrations
-   locally with the adopted D1 name:
-
-   ```bash
-   CI=1 ./scripts/wrangler.sh d1 migrations apply my-app-db --local
-   bash ./scripts/build-edge.sh
-   ./scripts/wrangler.sh dev --local --ip 127.0.0.1 --port 57581
-   ```
-
-3. Create a record in `/lab`, reload and inspect it, toggle it, then delete it.
-   Use a second browser session to check isolation. Contact remains stored
-   intake only; adoption does not introduce delivery, authentication, or billing.
-4. For the first release, run `LEPTOS_RELEASE_BASELINE=first-release ./scripts/verify.sh`.
-   For upgrades use the [outgoing bundle ID](../RELEASE.md#hydration-assets-during-release-switches).
-   The Worker test uses the application's home page
-   and output-name rather than requiring the field-guide architecture page or
-   branding. Both Workers and Pages run the mutation in
-   `scripts/browser/application-check.cjs` against disposable D1. When replacing
-   the sample, update that check to submit your own server function and verify
-   persisted state through the UI.
-5. Replace one sample workflow with your own typed command/query and UI. Remove
-   old routes, API functions, components, and migration assertions only after
-   their consumers are replaced. Keep deployed migrations append-only; never
-   delete deployed data because a demo disappeared from navigation.
-
-The route tree is the sole page registry. Its not-found component sets the
-404 status through Leptos response context, so adding a route does not require
-a second Worker allowlist. Keep this response behavior when replacing recovery.
-Run `bun scripts/test-adopted-runtime.mjs` for the heavier disposable renamed-app
-exercise; it adds a new page, builds both WASM sides, and tests that page plus
-unknown-route recovery. It reuses the local target sequentially and then must be
-followed by the canonical build before release.
-
-## Production cutover
-
-Choose the context in [Credential profiles](credentials.md). In a governed
-workspace, register the renamed repository and use the operation ID actually
-recorded in `.cfctl/operations/d1-migrations.toml`. Obtain provider identity from
-readback, derive `wrangler.production.toml`, and prepare/approve/run/verify the
-migration and deployment separately. An existing provider-bound application
-needs a reviewed migration plan; the local naming command refuses to rename it.
-
-Independent public adopters may use the documented portable Wrangler lane.
-Local proof, publication, deployment, and observed application behavior are
-separate completion claims.
-
-
-## Pages production follow-up
-
-After adoption, commit the intended source and run the complete local gate.
-Follow [Pages production qualification](pages-production.md) to derive a fresh
-ignored release directory from verified account/project/production-branch and
-separate production/preview D1 identities. The local gate qualifies the standard
-config, both native upload bundles, ordered migrations and runtime persistence.
-The Workers config generator does not establish Pages identity. Provider
-migration, deployment, authenticated readback and live acceptance remain separate
-authorized operations; local qualification does not establish a deployed app.
-
-Adoption places the renamed package in Cargo order and updates its reviewed
-lockfile digest in `file-limits.json`. Commit those files together. An existing
-digest mismatch requires review before adoption. Source changes during compilation still
-fail the build. In a Disk Guard workspace, the heavy adoption test supports
-`--fixture <fresh-system-temp-path>` so the original operation parent can declare
-that exact `child_workspaces` entry before admission. Forward the genuine
-descriptors and supply `LEPTOS_ACCEPTANCE_BUILD_BUDGET_GB` from the caller's
-existing allowance; never clear inheritance or expand delegation in a child.
-
-For a cold-client transition check, capture the outgoing application's starting
-document from its trusted built checkout. Capture uses that checkout’s compatibility
-date. The incoming gate still requires the new release date. Use the route opened by your application
-mutation check. Set the resulting path during the incoming gate. WebKit then
-loads the outgoing HTML and its CSP while fetching assets and submitting
-mutations against each incoming local runtime.
-
-```sh
-bun scripts/capture-transition-document.mjs /path/to/outgoing-checkout /lab /tmp/outgoing-document.json
-export LEPTOS_TRANSITION_DOCUMENT=/tmp/outgoing-document.json
-./scripts/verify.sh
+```bash
+node template/detemplate.mjs --dry-run
+node template/detemplate.mjs --apply
+git diff --stat
+git diff
 ```
+
+The preview lists every edited or removed path. Apply requires a clean Git root, tracked files, matching SHA-256 values and unambiguous hooks. Unexpected files, edited sample files and links stop the operation. Move custom logic into app-owned files before reconciling any edits. There is no force flag.
+
+The command edits only the working tree. It removes the sample module and form, sample tests, initializer and removal tooling. It leaves the app, runtime, release checks, bindings, lockfiles, migration history and existing data in place. Remove obsolete template instructions from your app documentation. Review the diff and run [the release checks](../RELEASE.md) before shipping. Use a new, reviewed migration for any data cleanup.

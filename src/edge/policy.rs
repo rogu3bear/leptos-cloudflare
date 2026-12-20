@@ -27,7 +27,8 @@ pub(super) fn reject_api_request(req: &worker::HttpRequest) -> Option<ApiRejecti
         for header in ["origin", "sec-fetch-site", "content-type", "content-length"] {
             let all = req.headers().get_all(header);
             let mut values = all.iter();
-            if values.next().is_some_and(|value| value.to_str().is_err()) || values.next().is_some() {
+            let invalid = values.next().is_some_and(|value| value.to_str().is_err());
+            if invalid || values.next().is_some() {
                 return Some(ApiRejection {
                     status: StatusCode::BAD_REQUEST,
                     message: "Ambiguous request headers.",

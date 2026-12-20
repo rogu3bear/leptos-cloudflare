@@ -3,12 +3,11 @@ import { fetchBoundary, withLocalPreview } from "./local-preview.mjs";
 import { EDGE_MANIFEST_GLOBAL } from "./worker-entry.mjs";
 
 const PROBE_PATH = "/__span_probe__";
-const RETIRED_PATH = "/api/create_todo1";
+const RETIRED_PATH = "/api/retired_task";
 
 // Test-only entry. Record the SDK's calls while delegating to real runtime
 // spans, including their lifetime and async context propagation.
-// `?head=<path>` returns the handler's own status and headers, which the local
-// HTTP proxy would otherwise filter (it drops `Upgrade` from a 426). `aliases`
+// The fixture's alias map
 // extends the routing data before the first request reads it, so a retired
 // server-function URL is exercised even when no retained client needs one.
 function probeEntry(buildEntry, aliases) {
@@ -44,10 +43,6 @@ export default class extends Worker {
   async fetch(request) {
     const url = new URL(request.url);
     if (url.pathname !== ${JSON.stringify(PROBE_PATH)}) return super.fetch(request);
-    if (url.searchParams.has("head")) {
-      const response = await super.fetch(new Request(new URL(url.searchParams.get("head"), url)));
-      return Response.json({ status: response.status, headers: Object.fromEntries(response.headers) });
-    }
     if (url.searchParams.has("tracing")) enabled = url.searchParams.get("tracing") === "on";
     return Response.json(spans.splice(0));
   }

@@ -6,6 +6,8 @@ import { workersTemplate } from "./cloudflare-config.mjs";
 import { fingerprintAssets } from "./hash-assets.mjs";
 import { requireBaseline, capturePrevious, saveBundle, restoreBundles } from "./hydration-history.mjs";
 
+import { projectMetadata } from "./project-metadata.mjs";
+
 const tmp = await mkdtemp(join(tmpdir(), "hydration-history-"));
 const history = join(tmp, "history");
 const app = "demo";
@@ -29,6 +31,10 @@ async function site(label) {
   return {root, manifest};
 }
 try {
+  const fixture = await readFile("Cargo.toml", "utf8");
+  await writeFile(join(tmp, "Cargo.toml"), fixture.replace(/^render = ".+"$/m, "reference-site = true"));
+  await assert.rejects(projectMetadata(tmp), /Choose hydrate/);
+  assert.equal((await projectMetadata(tmp, { captureOutgoing: true })).render, "hydrate");
   const current = await readFile("wrangler.toml", "utf8");
   const earlier = current.replace(/compatibility_date = ".+"/, 'compatibility_date = "2026-08-10"');
   assert.throws(() => workersTemplate(earlier), /compatibility_date/);

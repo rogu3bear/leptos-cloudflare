@@ -8,7 +8,7 @@ const [checkout, path, destination] = process.argv.slice(2);
 assert(checkout && path?.startsWith("/") && !path.startsWith("//") && destination,
   "Usage: bun scripts/capture-transition-document.mjs <outgoing-checkout> <app-path> <new-json-file>");
 const root = resolve(checkout);
-const { paths } = await projectMetadata(root);
+const { paths } = await projectMetadata(root, { captureOutgoing: true });
 const manifest = JSON.parse(await readFile(paths.manifest, "utf8"));
 await withLocalPreview({ root, migrate: true, readyPath: path, captureOutgoing: true }, async origin => {
   const response = await fetch(origin + path);

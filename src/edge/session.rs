@@ -121,7 +121,8 @@ mod tests {
         assert_eq!(parse_session_cookie(&plain, false), Some(id));
         assert_eq!(parse_session_cookie(&plain, true), None);
         assert_eq!(parse_session_cookie(&secure, false), None);
-        assert_eq!(parse_session_cookie(&format!("{plain}; {plain}"), false), None);
+        let duplicate = format!("{plain}; {plain}");
+        assert_eq!(parse_session_cookie(&duplicate, false), None);
         assert_eq!(parse_session_cookie("leptos_cf_session=short", false), None);
     }
 }

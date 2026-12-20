@@ -11,8 +11,8 @@ import { testBodyLimit } from "./test-body-limit.mjs";
 import { qualifyBrowser } from "./test-browser.mjs";
 import { projectMetadata } from "./project-metadata.mjs";
 
-const root = process.cwd();
 import { sample, assertDocument, testApplication } from "./test-document.mjs";
+const root = process.cwd();
 const { render } = await projectMetadata(root);
 const documentPath = process.env.LEPTOS_BOUNDARY_DOCUMENT_PATH ?? "/";
 assert.ok(documentPath.startsWith("/") && !documentPath.startsWith("//"));

@@ -6,9 +6,9 @@ import { testBodyLimit } from "./test-body-limit.mjs";
 import { testHandlerProbe, testMissingRoutingData } from "./test-handler-probe.mjs";
 import { projectMetadata } from "./project-metadata.mjs";
 
+import { sample, assertDocument, testApplication } from "./test-document.mjs";
 const root = process.cwd();
 const pagesMode = process.env.LEPTOS_TEST_PAGES === "1";
-import { sample, assertDocument, testApplication } from "./test-document.mjs";
 const { leptos, render } = await projectMetadata(root);
 const documentPath = process.env.LEPTOS_BOUNDARY_DOCUMENT_PATH ?? "/";
 if (!documentPath.startsWith("/") || documentPath.startsWith("//")) throw new Error("boundary document path must be local");

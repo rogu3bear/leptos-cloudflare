@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 96" role="img" aria-labelledby="title">
-  <title id="title">Leptos CF field guide</title>
+  <title id="title">Leptos on Cloudflare</title>
   <rect x="5" y="5" width="86" height="86" rx="12" fill="#F3EAD7" stroke="#171B18" stroke-width="6"/>
   <path d="M17 65c12 0 10-33 30-33s13 31 33 31" fill="none" stroke="#DF4B2F" stroke-width="6" stroke-linecap="round"/>
   <circle cx="17" cy="65" r="6" fill="#F3EAD7" stroke="#087E98" stroke-width="4"/>

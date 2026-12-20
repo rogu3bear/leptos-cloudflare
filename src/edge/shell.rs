@@ -13,6 +13,7 @@ pub fn shell(options: LeptosOptions) -> impl IntoView {
                 <link rel="icon" href="/favicon.svg" type="image/svg+xml"/>
                 <link rel="stylesheet" href=css/>
                 {client(&options)}
+                <leptos_meta::MetaTags/>
             </head>
             <body>{content()}</body>
         </html>

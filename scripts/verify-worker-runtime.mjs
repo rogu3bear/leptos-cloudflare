@@ -4,7 +4,6 @@ import { readTemplates } from "./cloudflare-config.mjs";
 import { existsSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
-import { hydrationAliases } from "./hydration-routes.mjs";
 import { projectMetadata } from "./project-metadata.mjs";
 import { workerEntry } from "./worker-entry.mjs";
 
@@ -20,9 +19,9 @@ if (!existsSync(shimPath)) {
 // data plus a re-export of the workers-rs module, with no request handling of
 // its own. Routing behaviour is proven by the Rust unit tests and by the local
 // runtime boundary tests, not by the spelling of generated source.
-const { assetPrefix, paths, leptos } = await projectMetadata(root);
+const { assetPrefix, aliases } = await projectMetadata(root);
 const entry = await readFile(shimPath, "utf8");
-const expected = workerEntry({ assetPrefix, aliases: await hydrationAliases(paths.site, leptos["output-name"]) });
+const expected = workerEntry({ assetPrefix, aliases });
 if (entry !== expected) {
   throw new Error("build/_worker.js differs from the generated entry for this build; rerun bash ./scripts/build-edge.sh");
 }

@@ -3,10 +3,18 @@ import { mkdtemp, mkdir, readFile, readdir, rm, symlink, writeFile } from "node:
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { fingerprintSite } from "./hash-assets.mjs";
-import { hydrationAliases } from "./hydration-routes.mjs";
 import { checkPublic, prepareSite } from "./site.mjs";
 import { verifyAssets } from "./verify-hashed-assets.mjs";
 import { assertDocument } from "./test-document.mjs";
+
+import { apiAliases } from "./project-metadata.mjs";
+
+assert.deepEqual(apiAliases(), {});
+assert.deepEqual(apiAliases({ "/api/old": "/api/save" }), { "/api/old": "/api/save" });
+for (const value of [[], "x", { "/api/a": "/api/a" }, { "/api/a": "/api/b", "/api/b": "/api/c" },
+  { "/api/a": "/api/../private" }, { "/api/a": "/api/b?x=1" }, { "/": "/api/save" }]) {
+  assert.throws(() => apiAliases(value));
+}
 
 const base = process.cwd();
 const root = await mkdtemp(join(tmpdir(), "render-fixtures-"));
@@ -44,7 +52,6 @@ try {
     assert.equal(hashes.length, render === "no-js" ? 1 : 3);
     assert.equal(manifest.render, render);
     assert.equal((await readdir(pkg)).length, hashes.length);
-    assert.deepEqual(await hydrationAliases(site, "fixture"), {});
     const csp = "frame-ancestors 'none'; form-action 'self'; base-uri 'none'; object-src 'none'; script-src " +
       (render === "no-js" ? "'none'" : "'nonce-per-request'");
     const response = new Response(null, { headers: {

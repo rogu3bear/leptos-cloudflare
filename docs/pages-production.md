@@ -1,9 +1,6 @@
-# Pages production source qualification
+# Pages production preparation
 
-The Pages production preparation path is qualified locally with the pinned
-Wrangler. This is source/build evidence, not a deployed Pages project. Workers
-remains the default. Live provider operations require their own owner, exact
-plan approval, credentials, recovery evidence and post-change verification.
+Workers is the default. Qualify Pages locally with the pinned Wrangler before requesting a live release. Keep approval, recovery and post-change evidence separate.
 
 ## Prepare an immutable release directory
 
@@ -31,7 +28,7 @@ mode-0600 file such as `var/pages-identity.json` with this shape:
 }
 ```
 
-Commit the intended source, complete `./scripts/verify.sh`, then prepare:
+Commit the intended source and complete [release verification](../RELEASE.md). Prepare the candidate with the same render mode.
 
 ```bash
 bun scripts/prepare-pages-release.mjs var/pages-identity.json target/pages-release-candidate
@@ -133,14 +130,9 @@ from commit metadata alone. Keep the trusted preparation/upload receipt with
 the authenticated readback. The test suite uses synthetic readback fixtures and
 never treats them as provider evidence.
 
-Finally exercise the immutable deployment URL and intended public domain:
-SSR HTML, nonce/hydration agreement, static immutable assets, rendered 404,
-API method/origin/type/body limits, private-module denial and WebSockets. With
-authorized synthetic inputs, exercise session-isolated persisted CRUD, reviewed
-save/conflict/retry, and contact intake. Provider state and runtime acceptance
-are separate from the local checks and remain unproved until executed.
+Exercise the immutable deployment URL and intended public domain. Check the chosen rendering mode, CSP, assets, 404 response, API limits and denial of private modules. Use approved synthetic inputs for the app's primary workflow. Confirm anonymous session isolation if the app uses it.
 
-References: [Pages config and environments](https://developers.cloudflare.com/pages/functions/wrangler-configuration/),
+See [Pages config and environments](https://developers.cloudflare.com/pages/functions/wrangler-configuration/),
 [advanced mode](https://developers.cloudflare.com/pages/functions/advanced-mode/),
 [Pages CLI](https://developers.cloudflare.com/workers/wrangler/commands/pages/),
 [project readback](https://developers.cloudflare.com/api/resources/pages/subresources/projects/methods/get/),
@@ -148,7 +140,7 @@ References: [Pages config and environments](https://developers.cloudflare.com/pa
 
 The [Pages fail-open/closed contract](https://developers.cloudflare.com/pages/functions/routing/#fail-open--closed) is a required project safety boundary; local Miniflare does not simulate provider quota exhaustion.
 
-The 0.1.5 admission patch requires migration `0004_anonymous_admission.sql` on each
+The optional task sample requires migration `0004_anonymous_admission.sql` on each
 selected D1 database before using the new code. The owned migration pack binds its
 hash and schema assertions. The database-local key is initialized on first write;
 per-IP quotas survive cookie changes, NAT users share a budget, and full storage

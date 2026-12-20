@@ -6,6 +6,7 @@ use leptos_router::{
 
 #[component]
 pub fn App() -> impl IntoView {
+    leptos_meta::provide_meta_context();
     view! {
         <Router>
             <main>

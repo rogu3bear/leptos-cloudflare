@@ -85,8 +85,8 @@ pub(super) fn decide(
         return Route::UnknownSocket;
     }
 
-    let application_path = decoded
-        .is_some_and(|path| path == "/api" || path.starts_with(SERVER_FUNCTION_PREFIX));
+    let application_path =
+        decoded.is_some_and(|path| path == "/api" || path.starts_with(SERVER_FUNCTION_PREFIX));
     let inventoried_asset = !application_path
         && decoded.is_some_and(|path| {
             manifest
