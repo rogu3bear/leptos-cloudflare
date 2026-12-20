@@ -7,9 +7,9 @@ export async function projectMetadata(root = process.cwd()) {
   }
   const cargo = Bun.TOML.parse(await readFile(join(root, "Cargo.toml"), "utf8"));
   const leptos = cargo.package?.metadata?.leptos;
-  const referenceSite = cargo.package?.metadata?.["leptos-cf"]?.["reference-site"];
-  if (!leptos || typeof referenceSite !== "boolean") {
-    throw new Error("Cargo.toml must declare Leptos metadata and package.metadata.leptos-cf.reference-site");
+  const render = process.env.LEPTOS_RENDER_MODE ?? cargo.package?.metadata?.["leptos-cf"]?.render;
+  if (!leptos || !["hydrate", "csr", "no-js"].includes(render)) {
+    throw new Error("Choose hydrate, csr or no-js in Cargo.toml or LEPTOS_RENDER_MODE");
   }
   if (!/^[a-z][a-z0-9-]*$/.test(leptos["output-name"])) {
     throw new Error("Leptos output-name must contain lowercase letters, digits, and hyphens");
@@ -20,10 +20,15 @@ export async function projectMetadata(root = process.cwd()) {
   root = resolve(root);
   const assetPrefix = `/${leptos["site-pkg-dir"].replace(/^\/+|\/+$/g, "")}/`;
   const site = resolve(root, leptos["site-root"]);
-  return { root, cargo, leptos, referenceSite, assetPrefix, paths: {
+  return { root, cargo, leptos, render, assetPrefix, paths: {
     site, pkg: resolve(site, leptos["site-pkg-dir"]),
     manifest: join(site, "asset-manifest.json"),
-    hashes: join(root, "target/asset-hashes.env"),
     worker: join(root, "build"),
   } };
+}
+
+if (import.meta.main) {
+  const project = await projectMetadata();
+  if (process.argv[2] === "mode") console.log(project.render);
+  else throw new Error("Usage: bun scripts/project-metadata.mjs mode");
 }

@@ -1,16 +1,11 @@
 import { strict as assert } from "node:assert";
 import { request } from "node:http";
 
-export async function testBodyLimit(origin, { referenceSite = false } = {}) {
-  let path = "/api/__stream_limit_probe__";
-  const page = await fetch(`${origin}/patterns/resource-explorer`);
-  const html = await page.text();
+export async function testBodyLimit(origin, { sample = false } = {}) {
+  const path = sample ? "/api/save_task" : "/api/__stream_limit_probe__";
+  const page = await fetch(origin + "/");
+  await page.arrayBuffer();
   const cookie = page.headers.get("set-cookie")?.split(";")[0];
-  if (referenceSite) {
-    path = [...html.matchAll(/action="([^"]+)"/g)].map((match) => match[1])
-      .find((action) => action.startsWith("/api/create_todo"));
-    assert.ok(path, "discover the real generated mutation endpoint");
-  }
   async function send(size, chunked) {
     const prefix = "title=Body+boundary&padding=";
     const body = prefix + "x".repeat(size - prefix.length);
@@ -31,9 +26,8 @@ export async function testBodyLimit(origin, { referenceSite = false } = {}) {
   }
   for (const size of [4095, 4096]) {
     const response = await send(size, true);
-    if (referenceSite) {
+    if (sample) {
       assert.equal(response.status, 200, response.text);
-      assert.equal(JSON.parse(response.text).title, "Body boundary");
     } else assert.notEqual(response.status, 413, "small requests must pass the body guard");
   }
   for (const chunked of [false, true]) {

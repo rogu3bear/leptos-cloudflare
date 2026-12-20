@@ -3,7 +3,7 @@ name = "leptos-cf"
 version = "0.1.11"
 edition = "2021"
 license = "MIT"
-description = "Single-crate Leptos starter for Cloudflare Workers with D1."
+publish = false
 
 [profile.release]
 opt-level = "s"
@@ -40,6 +40,9 @@ wasm-bindgen = "0.2.130"
 worker = { version = "0.9.0", features = ["http", "axum", "d1"], optional = true }
 
 [features]
+csr = ["dep:console_error_panic_hook", "leptos/csr"]
+csr-shell = ["ssr"]
+no-js = ["ssr"]
 hydrate = [
   "dep:console_error_panic_hook",
   "leptos/hydrate",
@@ -67,10 +70,8 @@ reload-port = 57582
 browserquery = "defaults"
 bin-features = ["ssr"]
 bin-default-features = false
-lib-features = ["hydrate"]
+lib-features = []
 lib-default-features = false
 
-# The public reference site adds application-specific checks. Adoption disables
-# only these checks; runtime, security, build, and migration checks remain required.
 [package.metadata.leptos-cf]
-reference-site = true
+render = "hydrate"

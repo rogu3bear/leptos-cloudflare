@@ -53,14 +53,6 @@ export async function adoptProject(root, name) {
   const next = { ...originals };
   next.cargo = replaceOnce(next.cargo, `name = "${previous}"`, `name = "${name}"`, "package name");
   next.cargo = replaceOnce(next.cargo, `output-name = "${previous}"`, `output-name = "${name}"`, "output-name");
-  const referenceFlag = /^(\s*reference-site\s*=\s*)(?:true|false)(\s*(?:#.*)?)$/gm;
-  if (Array.from(next.cargo.matchAll(referenceFlag)).length !== 1) {
-    throw new Error("expected exactly one reference-site flag; reconcile metadata before adoption");
-  }
-  next.cargo = next.cargo.replace(referenceFlag, "$1false$2");
-  if (Bun.TOML.parse(next.cargo).package.metadata["leptos-cf"]["reference-site"] !== false) {
-    throw new Error("adoption must select application verification before identity changes");
-  }
   next.lock = renameLock(originals.lock, previous, name);
   next.policy = renamedPolicy(originals.policy, originals.lock, next.lock);
   const renameDeployment = (source, label) => replaceOnce(

@@ -28,6 +28,9 @@ jobs:
       - run: bun install --frozen-lockfile
       - run: cargo test --locked --features ssr
       - run: cargo check --locked --lib --target wasm32-unknown-unknown --features hydrate
+      - run: cargo check --locked --lib --target wasm32-unknown-unknown --features csr
+      - run: cargo test --locked --features csr-shell
+      - run: cargo test --locked --features no-js
       - run: cargo fmt --check
       - run: bun scripts/test-acceptance.mjs
       - run: bun audit
@@ -56,4 +59,7 @@ jobs:
       - run: command -v cargo-audit || cargo install cargo-audit --locked
       - run: ./scripts/bootstrap.sh
       - run: node node_modules/playwright/cli.js install-deps webkit
-      - run: ./scripts/verify.sh
+      - run: |
+          for mode in hydrate csr no-js; do
+            LEPTOS_RENDER_MODE="$mode" ./scripts/verify.sh
+          done

@@ -6,8 +6,6 @@ mod entry;
 mod headers;
 mod policy;
 #[cfg(feature = "ssr")]
-mod realtime;
-#[cfg(feature = "ssr")]
 mod route;
 #[cfg(feature = "ssr")]
 mod session;
@@ -57,13 +55,13 @@ async fn handle(
     if server_fn_body_too_large(&req) {
         let mut response = Response::builder()
             .status(StatusCode::PAYLOAD_TOO_LARGE)
-            .body(Body::from("Request payload exceeds the demo limit."))
+            .body(Body::from("Request payload exceeds the size limit."))
             .map_err(|error| worker::Error::RustError(error.to_string()))?;
         apply_response_headers(&mut response, &content_security_policy, &request_identity)?;
         return Ok(response);
     }
 
-    let req = match body::bounded_api_request(req).await {
+    let mut req = match body::bounded_api_request(req).await {
         Ok(req) => req,
         Err(mut response) => {
             apply_response_headers(&mut response, &content_security_policy, &request_identity)?;
@@ -71,6 +69,11 @@ async fn handle(
         }
     };
 
+    // A plain HTML server-function POST must use an explicit local redirect.
+    // Do not let the integration synthesize Location from a request header.
+    if req.uri().path().starts_with("/api/") {
+        req.headers_mut().remove(axum::http::header::REFERER);
+    }
     let routes = generate_route_list(crate::app::App);
     let state = crate::server::AppState::new(
         leptos_options.clone(),
@@ -79,23 +82,56 @@ async fn handle(
         request_identity.client_ip.clone(),
     );
 
-    let mut router = Router::new()
-        .leptos_routes_with_context(
-            &state,
-            routes,
-            {
-                let request_nonce = request_nonce.clone();
-                move || provide_context(request_nonce.clone())
-            },
-            {
-                let leptos_options = leptos_options.clone();
-                move || shell::shell(leptos_options.clone())
-            },
-        )
-        .with_state(state);
+    // Register server functions in every mode. Only hydrated documents need
+    // Leptos' stream, which also emits scripts for pending resources.
+    #[cfg(any(feature = "no-js", feature = "csr-shell"))]
+    let documents = Vec::new();
+    #[cfg(not(any(feature = "no-js", feature = "csr-shell")))]
+    let documents = routes;
 
+    let router = Router::new().leptos_routes_with_context(
+        &state,
+        documents,
+        {
+            let nonce = request_nonce.clone();
+            move || provide_context(nonce.clone())
+        },
+        move || shell::shell(leptos_options.clone()),
+    );
+
+    #[cfg(any(feature = "no-js", feature = "csr-shell"))]
+    let router = router.leptos_routes_with_handler(routes, {
+        let state = state.clone();
+        move |uri: axum::http::Uri| {
+            let nonce = request_nonce.clone();
+            let state = state.clone();
+            async move {
+                let owner = Owner::new();
+                let html = owner.with(|| {
+                    let path = uri.path_and_query().map_or("/", |path| path.as_str());
+                    provide_context(leptos_router::location::RequestUrl::new(path));
+                    provide_context(nonce);
+                    provide_context(state.clone());
+                    shell::shell(state.leptos_options).to_html()
+                });
+                axum::response::Html(html)
+            }
+        }
+    });
+
+    let mut router = router.fallback(not_found).with_state(state);
     let mut response = router.call(req).await?;
     apply_response_headers(&mut response, &content_security_policy, &request_identity)?;
 
     Ok(response)
+}
+
+#[cfg(feature = "ssr")]
+async fn not_found() -> impl axum::response::IntoResponse {
+    (
+        axum::http::StatusCode::NOT_FOUND,
+        axum::response::Html(
+            r#"<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Page not found</title></head><body><main><h1>Page not found</h1><a href="/">Return home</a></main></body></html>"#,
+        ),
+    )
 }

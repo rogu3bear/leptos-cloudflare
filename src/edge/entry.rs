@@ -1,10 +1,7 @@
 //! The Worker's first request handler. Every request Cloudflare delivers
 //! reaches `dispatch` before any other application code, Rust or JavaScript.
 
-use super::{
-    realtime,
-    route::{self, EdgeManifest, Route},
-};
+use super::route::{self, EdgeManifest, Route};
 use std::cell::OnceCell;
 use worker::{
     js_sys::{self, Reflect},
@@ -42,12 +39,6 @@ pub(crate) async fn dispatch(
     match route {
         Route::PrivateModule => text(404, "Not found."),
         Route::UnknownSocket => text(404, "Unknown WebSocket route."),
-        Route::UpgradeRequired => Ok(worker::ResponseBuilder::new()
-            .with_status(426)
-            .with_header("Upgrade", "websocket")?
-            .ok("WebSocket upgrade required.")?
-            .into()),
-        Route::RealtimeSocket => Ok(realtime::upgrade(req, &env).await?.into()),
         Route::Asset => asset(&req, &env).await,
         Route::Application {
             alias,

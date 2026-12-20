@@ -22,7 +22,7 @@ pub(super) async fn bounded_api_request(
             let (status, message) = if too_large {
                 (
                     StatusCode::PAYLOAD_TOO_LARGE,
-                    "Request payload exceeds the demo limit.",
+                    "Request payload exceeds the size limit.",
                 )
             } else {
                 (StatusCode::BAD_REQUEST, "Request body could not be read.")

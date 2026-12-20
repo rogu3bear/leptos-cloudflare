@@ -22,7 +22,7 @@ export async function inventory(root, paths) {
 
 export async function sourceSnapshot(root) {
   const paths = ["Cargo.toml", "Cargo.lock", ".cargo", ".cfctl/operations/d1-migrations.toml", "migrations", "package.json", "bun.lock", "src", "scripts", "style", "assets", "wrangler.toml", "pages/wrangler.toml", "pages/package.json"];
-  for (const optional of ["build.rs", "rust-toolchain", "rust-toolchain.toml"]) {
+  for (const optional of ["template", "build.rs", "rust-toolchain", "rust-toolchain.toml"]) {
     try { await lstat(join(root, optional)); paths.push(optional); }
     catch (error) { if (error.code !== "ENOENT") throw error; }
   }
@@ -46,6 +46,7 @@ export async function sourceSnapshot(root) {
   return {
     commit,
     dirty,
+    renderOverride: process.env.LEPTOS_RENDER_MODE ?? null,
     inputs: digest(JSON.stringify(files)),
     files,
   };

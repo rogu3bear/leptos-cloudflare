@@ -1,11 +1,10 @@
 import { strict as assert } from "node:assert";
 
 export async function testTodoAdmission(origin, { query }) {
-  const page = await fetch(`${origin}/patterns/resource-explorer`);
-  const html = await page.text();
+  const page = await fetch(origin + "/");
+  await page.arrayBuffer();
   const cookie = page.headers.get("set-cookie").split(";")[0];
-  const endpoint = [...html.matchAll(/action="([^"]+)"/g)].map((match) => match[1]).find((path) => path.startsWith("/api/create_todo"));
-  assert.ok(endpoint);
+  const endpoint = "/api/save_task";
   async function create(session = cookie, ip = "203.0.113.40", title = "Admission fixture") {
     const response = await fetch(origin + endpoint, { method: "POST", headers: { origin, cookie: session,
       accept: "application/json", "content-type": "application/x-www-form-urlencoded", "cf-connecting-ip": ip },
@@ -17,11 +16,12 @@ export async function testTodoAdmission(origin, { query }) {
   try {
     const invalid = await create(cookie, "203.0.113.40", "   ");
     assert.ok(invalid.status >= 400);
-    assert.match(invalid.text, /Todo titles cannot be empty/);
+    assert.match(invalid.text, /task title/);
     assert.equal(query("SELECT COUNT(*) AS total FROM todos")[0].total, 0);
   } finally {
     query("ALTER TABLE saved_admission_key RENAME TO anonymous_admission_key");
   }
+  for (const title of ["é".repeat(61), "a\nb"]) assert.ok((await create(cookie, "203.0.113.40", title)).status >= 400);
   const first = await create(); assert.equal(first.status, 200, first.text);
   const { admission_key: admission, session_id: session } = query("SELECT admission_key,session_id FROM todos")[0];
   assert.match(admission, /^[0-9a-f]{64}$/); assert.match(session, /^[0-9a-f]{64}$/);

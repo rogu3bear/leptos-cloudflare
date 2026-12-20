@@ -23,6 +23,7 @@ export async function activeServerFunctions(site) {
 
 export async function hydrationAliases(site, name) {
   const manifest = JSON.parse(await readFile(join(site, "asset-manifest.json")));
+  if (manifest.render === "no-js") return {};
   const pattern = new RegExp(`^${name}\\.([0-9a-f]{16})\\.wasm$`);
   const clients = new Map();
   for (const entry of await readdir(join(site, "pkg"), { withFileTypes: true })) {

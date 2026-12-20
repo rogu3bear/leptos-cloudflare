@@ -1,8 +1,10 @@
+#[cfg(not(feature = "no-js"))]
 pub const JS_HASH: &str = match option_env!("LEPTOS_EDGE_JS_HASH") {
     Some(hash) => hash,
     None => "",
 };
 
+#[cfg(not(feature = "no-js"))]
 pub const WASM_HASH: &str = match option_env!("LEPTOS_EDGE_WASM_HASH") {
     Some(hash) => hash,
     None => "",

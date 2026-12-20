@@ -9,7 +9,7 @@ cd "$ROOT_DIR"
 # Rust includes source paths in panic messages even without debug symbols.
 # Target flags are space-delimited. Never split a home path into more flags.
 if [[ "${HOME:-}" == /* && "$HOME" != / && "$HOME" != *[[:space:]]* ]]; then
-  export CARGO_TARGET_WASM32_UNKNOWN_UNKNOWN_RUSTFLAGS="${CARGO_TARGET_WASM32_UNKNOWN_UNKNOWN_RUSTFLAGS:+$CARGO_TARGET_WASM32_UNKNOWN_UNKNOWN_RUSTFLAGS }--remap-path-prefix=$HOME=/builder"
+  export CARGO_TARGET_WASM32_UNKNOWN_UNKNOWN_RUSTFLAGS="${CARGO_TARGET_WASM32_UNKNOWN_UNKNOWN_RUSTFLAGS:+$CARGO_TARGET_WASM32_UNKNOWN_UNKNOWN_RUSTFLAGS }--cfg getrandom_backend=\"wasm_js\" --remap-path-prefix=$HOME=/builder"
 fi
 
 if ! cargo leptos --version >/dev/null 2>&1; then
@@ -32,16 +32,28 @@ if [ "$(worker-build --version | awk '{print $1}')" != "$EXPECTED_WORKER_BUILD_V
   exit 1
 fi
 
-# Settle Cargo's lockfile ordering after local name adoption before freezing inputs.
-cargo metadata --format-version 1 > /dev/null
+mode="$(bun ./scripts/project-metadata.mjs mode)"
+cargo metadata --locked --format-version 1 > /dev/null
+bun ./scripts/site.mjs check
 bun ./scripts/build-provenance.mjs start
 bun ./scripts/hydration-history.mjs capture-previous
-./scripts/with-wasm-bindgen-cli.sh cargo leptos build --release --frontend-only
+bun ./scripts/site.mjs prepare
+case "$mode" in
+  hydrate|csr)
+    ./scripts/with-wasm-bindgen-cli.sh cargo leptos build --release --frontend-only --lib-features "$mode"
+    server=ssr
+    if [[ "$mode" == csr ]]; then server=csr-shell; fi
+    ;;
+  no-js) server=no-js ;;
+  *) exit 1 ;;
+esac
 bun ./scripts/hash-assets.mjs
 bun ./scripts/hydration-history.mjs publish-assets
-source "$ROOT_DIR/target/asset-hashes.env"
-./scripts/with-wasm-bindgen-cli.sh worker-build --release --features ssr
+# Never evaluate a generated file as shell input.
+hashes="$(bun ./scripts/verify-hashed-assets.mjs)"
+read -r LEPTOS_EDGE_CSS_HASH LEPTOS_EDGE_JS_HASH LEPTOS_EDGE_WASM_HASH <<< "$hashes"
+export LEPTOS_EDGE_CSS_HASH LEPTOS_EDGE_JS_HASH LEPTOS_EDGE_WASM_HASH
+./scripts/with-wasm-bindgen-cli.sh worker-build --release --features "$server"
 bun ./scripts/write-worker-shim.mjs
-bun ./scripts/verify-hashed-assets.mjs
 bun ./scripts/verify-worker-runtime.mjs
 bun ./scripts/build-provenance.mjs finish

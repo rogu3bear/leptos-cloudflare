@@ -1,7 +1,5 @@
-pub mod contact;
-mod d1;
+pub mod d1;
 pub mod state;
-pub mod todos;
 
 pub use state::AppState;
 

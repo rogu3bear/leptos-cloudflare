@@ -5,17 +5,7 @@ use axum::http::Uri;
 use serde::Deserialize;
 use std::collections::{HashMap, HashSet};
 
-pub(super) const REALTIME_SOCKET_PATH: &str = "/realtime/socket";
-
-const STATIC_ASSET_PATHS: [&str; 7] = [
-    "/asset-manifest.json",
-    "/app-icon.svg",
-    "/app-icon-192.png",
-    "/app-icon-512.png",
-    "/apple-touch-icon.png",
-    "/favicon.svg",
-    "/site.webmanifest",
-];
+const STATIC_ASSET_PATHS: [&str; 2] = ["/asset-manifest.json", "/favicon.svg"];
 
 /// Pages uploads the server modules beside the static files. They are never
 /// public, whatever spelling of the path a request uses.
@@ -59,12 +49,8 @@ impl EdgeManifest {
 pub(super) enum Route {
     /// A Pages-private Worker module: `404`.
     PrivateModule,
-    /// A WebSocket upgrade for the template socket path.
-    RealtimeSocket,
-    /// A WebSocket upgrade for any other path: `404`.
+    /// No upgrade endpoints are exposed by default.
     UnknownSocket,
-    /// Plain HTTP on the socket path: `426`.
-    UpgradeRequired,
     /// Answered by the `ASSETS` binding, untouched.
     Asset,
     /// Leptos SSR or a server function.
@@ -96,19 +82,11 @@ pub(super) fn decide(
     }
 
     if websocket_upgrade {
-        return if pathname == REALTIME_SOCKET_PATH {
-            Route::RealtimeSocket
-        } else {
-            Route::UnknownSocket
-        };
-    }
-    if pathname == REALTIME_SOCKET_PATH {
-        return Route::UpgradeRequired;
+        return Route::UnknownSocket;
     }
 
-    let application_path = decoded.is_some_and(|path| {
-        path == "/api" || path.starts_with(SERVER_FUNCTION_PREFIX) || path == REALTIME_SOCKET_PATH
-    });
+    let application_path = decoded
+        .is_some_and(|path| path == "/api" || path.starts_with(SERVER_FUNCTION_PREFIX));
     let inventoried_asset = !application_path
         && decoded.is_some_and(|path| {
             manifest

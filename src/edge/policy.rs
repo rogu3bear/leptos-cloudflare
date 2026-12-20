@@ -24,6 +24,17 @@ pub(super) fn reject_api_request(req: &worker::HttpRequest) -> Option<ApiRejecti
     }
 
     if method == Method::POST {
+        for header in ["origin", "sec-fetch-site", "content-type", "content-length"] {
+            let all = req.headers().get_all(header);
+            let mut values = all.iter();
+            if values.next().is_some_and(|value| value.to_str().is_err()) || values.next().is_some() {
+                return Some(ApiRejection {
+                    status: StatusCode::BAD_REQUEST,
+                    message: "Ambiguous request headers.",
+                });
+            }
+        }
+
         if !same_origin_api_request(req) {
             return Some(ApiRejection {
                 status: StatusCode::FORBIDDEN,
@@ -61,26 +72,7 @@ fn same_origin_api_request(req: &worker::HttpRequest) -> bool {
 
 #[cfg(feature = "ssr")]
 fn request_origin(req: &worker::HttpRequest) -> Option<String> {
-    let scheme = req
-        .uri()
-        .scheme_str()
-        .or_else(|| {
-            req.headers()
-                .get("x-forwarded-proto")
-                .and_then(|value| value.to_str().ok())
-        })
-        .unwrap_or("https");
-    let authority = req
-        .uri()
-        .authority()
-        .map(|authority| authority.as_str())
-        .or_else(|| {
-            req.headers()
-                .get(axum::http::header::HOST)
-                .and_then(|value| value.to_str().ok())
-        })?;
-
-    normalize_origin_parts(scheme, authority)
+    normalize_origin_parts(req.uri().scheme_str()?, req.uri().authority()?.as_str())
 }
 
 #[cfg(feature = "ssr")]
@@ -101,7 +93,7 @@ pub(super) fn server_fn_body_too_large(req: &worker::HttpRequest) -> bool {
 #[cfg(any(feature = "ssr", test))]
 fn supported_api_content_type(content_type: Option<&str>) -> bool {
     let Some(content_type) = content_type else {
-        return true;
+        return false;
     };
     let media_type = content_type
         .split(';')
@@ -130,9 +122,7 @@ fn same_origin_api_policy_allows(
     };
     let sec_fetch_site = sec_fetch_site.map(str::trim);
 
-    if sec_fetch_site.is_some_and(|value| {
-        value.eq_ignore_ascii_case("cross-site") || value.eq_ignore_ascii_case("none")
-    }) {
+    if sec_fetch_site.is_some_and(|value| !value.eq_ignore_ascii_case("same-origin")) {
         return false;
     }
 
@@ -154,9 +144,10 @@ fn origins_match(left: &str, right: &str) -> bool {
 fn normalize_origin(value: &str) -> Option<String> {
     let value = value.trim();
     let (scheme, rest) = value.split_once("://")?;
-    let authority = rest.split('/').next().unwrap_or_default();
-
-    normalize_origin_parts(scheme, authority)
+    if scheme.trim() != scheme || rest.trim() != rest {
+        return None;
+    }
+    normalize_origin_parts(scheme, rest)
 }
 
 #[cfg(any(feature = "ssr", test))]
@@ -168,7 +159,7 @@ fn normalize_origin_parts(scheme: &str, authority: &str) -> Option<String> {
 
     let authority = authority.trim().to_ascii_lowercase();
     if authority.is_empty()
-        || authority.contains('@')
+        || authority.contains(['@', '?', '#', ','])
         || authority.contains('/')
         || authority.contains('\\')
         || authority.chars().any(char::is_whitespace)
@@ -198,7 +189,7 @@ mod tests {
     #[test]
     fn origin_matching_normalizes_case_and_default_ports() {
         assert!(origins_match(
-            "https://Example.COM:443/contact",
+            "https://Example.COM:443",
             "https://example.com"
         ));
         assert!(origins_match("http://example.com:80", "http://EXAMPLE.com"));
@@ -210,6 +201,15 @@ mod tests {
 
     #[test]
     fn origin_matching_rejects_malformed_authorities() {
+        for origin in [
+            "null",
+            "https://example.com/",
+            "https://example.com?query",
+            "https://example.com/extra",
+            "https://example.com, https://example.com",
+        ] {
+            assert!(!origins_match(origin, "https://example.com"));
+        }
         assert!(!origins_match(
             "https://example.com@evil.example",
             "https://example.com"
@@ -222,7 +222,7 @@ mod tests {
 
     #[test]
     fn api_content_type_guard_allows_leptos_payloads() {
-        assert!(supported_api_content_type(None));
+        assert!(!supported_api_content_type(None));
         assert!(supported_api_content_type(Some(
             "application/x-www-form-urlencoded;charset=UTF-8"
         )));
@@ -259,7 +259,7 @@ mod tests {
 
     #[test]
     fn api_origin_policy_matches_origin_and_honors_fetch_metadata_blocks() {
-        assert!(same_origin_api_policy_allows(
+        assert!(!same_origin_api_policy_allows(
             Some("same-site"),
             Some("https://Example.COM:443"),
             Some("https://example.com")

@@ -45,7 +45,7 @@ async function removeStaleHashedFiles(pkgDir, outputName, extension) {
 }
 
 async function main() {
-  const { root: workspaceRoot, leptos, assetPrefix, paths } = await projectMetadata();
+  const { render, leptos, assetPrefix, paths } = await projectMetadata();
   const outputName = leptos["output-name"];
   const siteRoot = paths.site;
   const pkgDir = paths.pkg;
@@ -53,6 +53,17 @@ async function main() {
   const jsPath = join(pkgDir, `${outputName}.js`);
   const wasmPath = join(pkgDir, `${outputName}.wasm`);
   const cssPath = join(pkgDir, `${outputName}.css`);
+
+  if (render === "no-js") {
+    const css = await readFile(cssPath);
+    const hash = shortHash(css);
+    const filename = hashedName(outputName, hash, "css");
+    await rename(cssPath, join(pkgDir, filename));
+    await writeFile(paths.manifest, JSON.stringify({
+      render, css: assetPrefix + filename, hashes: { css: hash },
+    }, null, 2) + "\n");
+    return;
+  }
 
   for (const requiredPath of [jsPath, wasmPath, cssPath]) {
     if (!existsSync(requiredPath)) {
@@ -78,6 +89,7 @@ async function main() {
   await rm(cssPath, { force: true });
 
   const assetManifest = {
+    render,
     js: `${assetPrefix}${hashedJsName}`,
     wasm: `${assetPrefix}${hashedWasmName}`,
     css: `${assetPrefix}${hashedCssName}`,
@@ -91,16 +103,6 @@ async function main() {
   await writeFile(
     join(siteRoot, "asset-manifest.json"),
     `${JSON.stringify(assetManifest, null, 2)}\n`,
-  );
-
-  await writeFile(
-    join(workspaceRoot, "target/asset-hashes.env"),
-    [
-      `export LEPTOS_EDGE_JS_HASH="${jsHash}"`,
-      `export LEPTOS_EDGE_WASM_HASH="${wasmHash}"`,
-      `export LEPTOS_EDGE_CSS_HASH="${cssHash}"`,
-      "",
-    ].join("\n"),
   );
 }
 
