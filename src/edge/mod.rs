@@ -84,9 +84,9 @@ async fn handle(
 
     // Register server functions in every mode. Only hydrated documents need
     // Leptos' stream, which also emits scripts for pending resources.
-    #[cfg(any(feature = "no-js", feature = "csr-shell"))]
+    #[cfg(not(feature = "ssr-hydrate"))]
     let documents = Vec::new();
-    #[cfg(not(any(feature = "no-js", feature = "csr-shell")))]
+    #[cfg(feature = "ssr-hydrate")]
     let documents = routes;
 
     let router = Router::new().leptos_routes_with_context(
@@ -99,7 +99,7 @@ async fn handle(
         move || shell::shell(leptos_options.clone()),
     );
 
-    #[cfg(any(feature = "no-js", feature = "csr-shell"))]
+    #[cfg(not(feature = "ssr-hydrate"))]
     let router = router.leptos_routes_with_handler(routes, {
         let state = state.clone();
         move |uri: axum::http::Uri| {

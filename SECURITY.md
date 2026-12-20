@@ -5,7 +5,7 @@ Report suspected vulnerabilities privately through GitHub security advisories wh
 ## Default boundaries
 
 - Mutations use POST under `/api/`. The Worker checks browser origin or same-origin fetch metadata, accepted media types, duplicate headers and a 4 KiB body limit including streamed requests. Keep GET and HEAD side-effect free. Use explicit local form redirects.
-- Dynamic responses use no-store caching, frame denial, nosniff and a restrictive CSP. Scripted documents get per-request nonces. The no-JS build forbids scripts. Only fingerprinted bundles belong in `/pkg/`.
+- Dynamic responses use no-store caching, frame denial, nosniff and a restrictive CSP. Leptos clients get per-request nonces. SSR without hydration allows same-origin external scripts. No-JS forbids scripts. Treat serialized island props as public data. Only fingerprinted bundles belong in `/pkg/`.
 - Files under `assets/` become public. Build checks reject reserved names, links, hidden files and selected sensitive formats. Review contents before adding any public file. Workers can serve assets before the handler runs.
 - HTTPS sessions use a host-only, Secure, HttpOnly, SameSite=Lax cookie. Plain HTTP development uses a separate name. The session distinguishes anonymous browsers. Add real authentication, per-operation authorization and tenant checks before storing private user data.
 

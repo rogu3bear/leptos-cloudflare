@@ -1,6 +1,7 @@
 # Operating guides
 
-- [Local setup and mode selection](../README.md)
+- [Local setup](../README.md)
+- [Rendering, hydration, islands and routers](rendering.md)
 - [Application development and Pages preview](application.md)
 - [Security and private reporting](../SECURITY.md)
 - [Tests and release transitions](../RELEASE.md)

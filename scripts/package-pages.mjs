@@ -4,7 +4,7 @@
 import { checkPublic } from "./site.mjs";
 import { workerEntry } from "./worker-entry.mjs";
 import { projectMetadata } from "./project-metadata.mjs";
-import { cp, lstat, mkdir, readdir, realpath, writeFile } from "node:fs/promises";
+import { cp, lstat, mkdir, readFile, readdir, realpath, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { basename, dirname, join, relative, resolve, sep } from "node:path";
 
@@ -74,6 +74,10 @@ async function collectAssets(directory, prefix = "") {
 }
 await collectAssets(site);
 await checkPublic(site, project.render, true);
+const manifest = JSON.parse(await readFile(project.paths.manifest, "utf8"));
+if (manifest.render !== project.render || manifest.hydration !== project.hydration) {
+  throw new Error("Render or hydration settings changed. Rebuild the Worker and site before packaging.");
+}
 const protectedShim = workerEntry({
   serverModule: "./functions/index.js",
   assetPrefix: project.assetPrefix,

@@ -1,21 +1,25 @@
 # Leptos on Cloudflare
 
-One Rust crate, one route tree, three builds. Pick a rendering mode independently of the deployment target. Workers is the default. Pages uses the same Rust handler.
+One Rust crate and one route tree for Workers and Pages. The default is server-side rendering with full hydration. Choose where to render and how much browser code to run independently.
 
-| Mode | First response | Browser | Use it for |
-| --- | --- | --- | --- |
-| `hydrate` (default) | Server-rendered HTML | Leptos hydrates the existing DOM with WASM | A useful first page with interactive components |
-| `csr` | HTML shell with a scripts-disabled message | Leptos mounts the app in the browser | An application that requires JavaScript |
-| `no-js` | Synchronously rendered HTML | Native links and forms, no client JS or WASM | Documents and form workflows |
+| Render | Hydration | Behavior |
+| --- | --- | --- |
+| `ssr` | `full` | Render HTML at the edge and hydrate the app in the browser. |
+| `ssr` | `islands` | Render HTML at the edge and activate only marked components. |
+| `ssr` | `none` | Send HTML and CSS. Allow app-authored, same-origin scripts. |
+| `csr` | `none` | Send a shell and mount the application in the browser. |
+| `no-js` | `none` | Send HTML and CSS. Block scripts and exclude client JS and WASM assets. |
 
-The starter has one page and one optional task form. Submitting it writes to local D1 and redirects to a result. The form works with scripts disabled in both server-rendered modes. All modes run a Worker at the edge. No mode produces a standalone static export.
+[Rendering, hydration and routing](docs/rendering.md) covers configuration, islands, nested routes, browser navigation and release checks.
+
+The optional task form submits to D1 with a native POST. In the islands build, only the field with the live byte count hydrates. All builds run a Worker at the edge.
 
 ## Local start
 
 Use a Git checkout, stable Rust with rustup and rustfmt, Bun 1.3.14 and Node.js 22.19 or later. Local development needs no account or token. Start with a new copy and choose a name before binding resources. Use 1–60 lowercase letters, digits or interior hyphens, starting with a letter.
 
 ```bash
-./scripts/init.sh my-app --render hydrate
+./scripts/init.sh my-app --render ssr --hydration full
 cargo install cargo-audit --locked
 ./scripts/bootstrap.sh
 CI=1 ./scripts/wrangler.sh d1 migrations apply my-app-db --local
@@ -25,7 +29,7 @@ bash ./scripts/build-edge.sh
 
 Open [localhost](http://127.0.0.1:57581/). If you skipped initialization, the local database is `leptos-cf-db`. Bootstrap installs the builders, locked JavaScript dependencies and WebKit, then runs `./scripts/check-deps.sh`. Wrangler can rebuild on startup.
 
-Set `render` in `[package.metadata.leptos-cf]` in Cargo.toml for a persistent choice. To try another mode, export `LEPTOS_RENDER_MODE=csr` or `LEPTOS_RENDER_MODE=no-js` before the build and local server commands. Unset it to return to the project setting. Each build replaces `target/site`.
+Set `render` and `hydration` in `[package.metadata.leptos-cf]` in Cargo.toml. To try selective hydration on an SSR app, export `LEPTOS_HYDRATION=islands` before building and starting Wrangler. Use `LEPTOS_RENDER_MODE` to override the renderer. Each build replaces `target/site`.
 
 Initialization updates the Cargo package, output name, lockfile, inventory digest, local Wrangler configurations and migration operation ID. It refuses bound or customized deployments. It does not provision or migrate resources.
 

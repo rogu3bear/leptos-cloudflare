@@ -6,7 +6,7 @@ import { join, resolve } from "node:path";
 
 const root = process.cwd();
 const fixture = await mkdtemp(join(tmpdir(), "leptos-pages-package-"));
-const env = { ...process.env, LEPTOS_RENDER_MODE: "hydrate" };
+const env = { ...process.env, LEPTOS_RENDER_MODE: "ssr", LEPTOS_HYDRATION: "full" };
 const run = (output) => Bun.spawnSync([process.execPath, resolve(root, "scripts/package-pages.mjs"), output], { cwd: fixture, env, stdout: "pipe", stderr: "pipe" });
 try {
   await mkdir(join(fixture, "build"));
@@ -14,12 +14,14 @@ try {
   const cargo = await readFile(join(root, "Cargo.toml"), "utf8");
   const metadata = cargo.replace(/\[package\.metadata\.leptos-cf\][\s\S]*$/, "");
   await writeFile(join(fixture, "Cargo.toml"), metadata +
-    '[package.metadata.leptos-cf]\nrender = "hydrate"\n[package.metadata.leptos-cf.aliases]\n"/api/retired" = "/api/current"\n');
+    '[package.metadata.leptos-cf]\nrender = "ssr"\nhydration = "full"\n[package.metadata.leptos-cf.aliases]\n"/api/retired" = "/api/current"\n');
   await writeFile(join(fixture, "build/index.js"), 'import wasm from "./index_bg.wasm"; export default wasm;');
   await writeFile(join(fixture, "build/index_bg.wasm"), "wasm fixture");
   await writeFile(join(fixture, "target/site/pkg/app.js"), "asset fixture");
   await writeFile(join(fixture, "target/site/logo.svg"), "adopter logo");
-  await writeFile(join(fixture, "target/site/asset-manifest.json"), "{}");
+  const manifest = join(fixture, "target/site/asset-manifest.json");
+  const settings = { render: "ssr", hydration: "full" };
+  await writeFile(manifest, JSON.stringify(settings));
   const shim = Bun.spawnSync([process.execPath, join(root, "scripts/write-worker-shim.mjs")], { cwd: fixture, stderr: "pipe" });
   assert.equal(shim.exitCode, 0, new TextDecoder().decode(shim.stderr));
   const output = join(fixture, "target/output");
@@ -28,6 +30,14 @@ try {
   for (const path of [join(fixture, "build/_worker.js"), join(output, "_worker.js")]) {
     assert((await readFile(path, "utf8")).includes('"/api/retired":"/api/current"'));
   }
+  for (const stale of [{ render: "ssr", hydration: "islands" }, { render: "csr", hydration: "none" }]) {
+    await writeFile(manifest, JSON.stringify(stale));
+    const failed = run(join(fixture, "target/stale"));
+    assert.notEqual(failed.exitCode, 0);
+    assert.match(new TextDecoder().decode(failed.stderr), /settings changed/);
+    await assert.rejects(stat(join(fixture, "target/stale")), { code: "ENOENT" });
+  }
+  await writeFile(manifest, JSON.stringify(settings));
   await writeFile(join(fixture, "target/site/.dev.vars"), "fixture");
   assert.notEqual(run(join(fixture, "target/hidden")).exitCode, 0);
   await rm(join(fixture, "target/site/.dev.vars"));

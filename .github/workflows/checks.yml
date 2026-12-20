@@ -39,10 +39,10 @@ jobs:
       - if: ${{ !cancelled() }}
         run: |
           result=0
-          for feature in ssr csr-shell no-js; do
+          for feature in ssr ssr-hydrate ssr-islands csr-shell no-js; do
             cargo test --locked --features "$feature" || result=1
           done
-          for feature in hydrate csr; do
+          for feature in hydrate hydrate-islands csr; do
             cargo check --locked --lib --target wasm32-unknown-unknown --features "$feature" || result=1
           done
           exit "$result"
@@ -52,7 +52,7 @@ jobs:
         run: bun audit
   edge:
     runs-on: ubuntu-24.04
-    timeout-minutes: 90
+    timeout-minutes: 120
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -78,9 +78,9 @@ jobs:
       - name: Verify Workers and Pages in every mode
         run: |
           result=0
-          for mode in hydrate csr no-js; do
-            echo "::group::$mode"
-            LEPTOS_RENDER_MODE="$mode" ./scripts/verify.sh || result=1
+          for profile in ssr/full ssr/islands ssr/none csr/none no-js/none; do
+            echo "::group::$profile"
+            LEPTOS_RENDER_MODE="${profile%/*}" LEPTOS_HYDRATION="${profile#*/}" ./scripts/verify.sh || result=1
             echo "::endgroup::"
           done
           exit "$result"

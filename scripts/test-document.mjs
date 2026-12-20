@@ -16,7 +16,7 @@ export async function testApplication(origin, store) {
   }
 }
 
-export function assertDocument(response, html, mode) {
+export function assertDocument(response, html, { render, hydration, client, mark }) {
   const csp = response.headers.get("content-security-policy") ?? "";
   assert.equal(response.headers.get("cache-control"), "no-store");
   assert.equal(response.headers.get("x-frame-options"), "DENY");
@@ -26,20 +26,28 @@ export function assertDocument(response, html, mode) {
   }
   assert(!csp.includes("'unsafe-inline'"));
   assert(response.headers.has("set-cookie"));
-  if (mode === "csr") {
+  if (render === "csr") {
     assert.doesNotMatch(html, /<main\b|<h1\b/i);
     assert.match(html, /<noscript\b/i);
   } else {
     assert.match(html, /<main\b/i);
     assert.match(html, /<h1\b[^>]*>[\s\S]*?[^\s<>][\s\S]*?<\/h1>/i);
   }
-  if (mode === "no-js") {
-    assert.match(csp, /script-src 'none'/);
-    assert.doesNotMatch(html, /<script\b|modulepreload|\.(?:js|wasm)\b/i);
-  } else {
-    const nonce = csp.match(/'nonce-([^']+)'/)?.[1];
-    assert(nonce && html.includes(`nonce="${nonce}"`), "CSP nonce missing or mismatched");
-    assert(html.includes(mode === "csr" ? "leptos:mounted" : "leptos:hydrated"));
-    assert.match(html, /<link\b[^>]*as="fetch"[^>]*crossorigin="anonymous"/);
+  if (hydration !== "islands") assert.doesNotMatch(html, /<leptos-island\b/);
+  if (!client) {
+    assert(!csp.includes("'wasm-unsafe-eval'"));
+    assert.doesNotMatch(html, /leptos:(?:mounted|hydrated|islands)|\/pkg\/[^"'<> ]+\.(?:js|wasm)\b/);
+    if (render === "no-js") {
+      assert.match(csp, /script-src 'none';/);
+      assert.doesNotMatch(html, /<script\b|modulepreload|(?:src|href)="[^"]+\.(?:js|wasm)\b/i);
+    } else {
+      assert.match(csp, /script-src 'self';/);
+    }
+    return;
   }
+  const nonce = csp.match(/'nonce-([^']+)'/)?.[1];
+  assert(nonce && html.includes(`nonce="${nonce}"`), "CSP nonce missing or mismatched");
+  assert(csp.includes("'wasm-unsafe-eval'"));
+  assert.equal(html.split(mark).length, 2, "Missing or duplicate client bootstrap");
+  assert.match(html, /<link\b[^>]*as="fetch"[^>]*crossorigin="anonymous"/);
 }

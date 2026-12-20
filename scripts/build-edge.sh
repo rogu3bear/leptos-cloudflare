@@ -32,21 +32,17 @@ if [ "$(worker-build --version | awk '{print $1}')" != "$EXPECTED_WORKER_BUILD_V
   exit 1
 fi
 
-mode="$(bun ./scripts/project-metadata.mjs mode)"
+features="$(bun ./scripts/project-metadata.mjs features)"
+read -r server client <<< "$features"
+printf '[build-edge] Worker %s, browser %s\n' "$server" "$client"
 cargo metadata --locked --format-version 1 > /dev/null
 bun ./scripts/site.mjs check
 bun ./scripts/build-provenance.mjs start
 bun ./scripts/hydration-history.mjs capture-previous
 bun ./scripts/site.mjs prepare
-case "$mode" in
-  hydrate|csr)
-    ./scripts/with-wasm-bindgen-cli.sh cargo leptos build --release --frontend-only --lib-features "$mode"
-    server=ssr
-    if [[ "$mode" == csr ]]; then server=csr-shell; fi
-    ;;
-  no-js) server=no-js ;;
-  *) exit 1 ;;
-esac
+if [[ "$client" != "-" ]]; then
+  ./scripts/with-wasm-bindgen-cli.sh cargo leptos build --release --frontend-only --lib-features "$client"
+fi
 bun ./scripts/hash-assets.mjs
 bun ./scripts/hydration-history.mjs publish-assets
 # Never evaluate a generated file as shell input.

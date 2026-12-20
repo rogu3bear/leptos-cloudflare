@@ -28,7 +28,7 @@ mode-0600 file such as `var/pages-identity.json` with this shape:
 }
 ```
 
-Commit the intended source and complete [release verification](../RELEASE.md). Prepare the candidate with the same render mode.
+Commit the intended source and complete [release verification](../RELEASE.md). Prepare the candidate with the same render mode and hydration setting.
 
 ```bash
 bun scripts/prepare-pages-release.mjs var/pages-identity.json target/pages-release-candidate

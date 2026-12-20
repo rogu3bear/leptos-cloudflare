@@ -20,7 +20,7 @@ const hooks = {
   "src/lib.rs": '#[path = "../template/sample.rs"]\nmod sample;\n',
   "src/app.rs": "        <crate::sample::TaskForm/>\n",
   "scripts/verify.sh": "bun ./scripts/test-acceptance.mjs\nnode ./template/admission.mjs\nnode ./template/test-detemplate.mjs\n",
-  "scripts/browser/application-check.cjs": "  await require('../../template/browser.cjs')({ page });\n",
+  "scripts/browser/application-check.cjs": "  await require('../../template/browser.cjs')({ page, interactive });\n",
 };
 const args = process.argv.slice(2);
 assert(args.length === 0 || (args.length === 1 && ["--dry-run", "--apply"].includes(args[0])),
@@ -77,8 +77,8 @@ if (existsSync("README.md") && git(["ls-files", "--", "README.md"]).trim()) {
       "```bash", "cargo install cargo-audit --locked", "./scripts/bootstrap.sh",
       "CI=1 ./scripts/wrangler.sh d1 migrations apply DB --local",
       "bash ./scripts/build-edge.sh", "./scripts/wrangler.sh dev --local --ip 127.0.0.1 --port 57581", "```", "",
-      "Use the render setting in Cargo.toml or export LEPTOS_RENDER_MODE as hydrate, csr or no-js.", "",
-      "[Application guide](docs/application.md) · [Verification](RELEASE.md) · [Security](SECURITY.md)", "",
+      "Choose ssr, csr or no-js with LEPTOS_RENDER_MODE. For SSR set LEPTOS_HYDRATION to full, islands or none.", "",
+      "[Rendering and routing](docs/rendering.md) · [Application guide](docs/application.md) · [Verification](RELEASE.md) · [Security](SECURITY.md)", "",
     ].join("\n")]);
   }
 }

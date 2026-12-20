@@ -1,10 +1,10 @@
 # Application development
 
-## Application code
+See [rendering and routing](rendering.md) for the five builds, island boundaries and the choice between flat and nested routes.
 
 Share routes in `src/app.rs`. Put application server functions in your own modules. Give each a stable endpoint. Use `crate::server::run` to adapt Worker futures and return public-safe errors. Keep the database binding and query implementation behind the `ssr` feature.
 
-Use ordinary links, explicit POST actions, server-side validation and local redirects for workflows that must work before hydration. The no-JS renderer uses a synchronous HTML pass. Load required data before rendering and pass it into the view. Pending asynchronous resources cannot finish through a client script in this mode. CSR requires JavaScript.
+Use ordinary links, explicit POST actions, server-side validation and local redirects for workflows that must work before hydration. SSR without hydration and no-JS use a synchronous HTML pass. Load required data before rendering and pass it into the view. Pending asynchronous resources cannot finish through a client script in this mode. CSR requires JavaScript.
 
 Edit `scripts/browser/application-check.cjs` to exercise a real outcome. The default document test expects one main landmark and a visible first-level heading. Set `LEPTOS_BOUNDARY_DOCUMENT_PATH` to a local route if the primary page moves.
 

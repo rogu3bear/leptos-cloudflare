@@ -1,6 +1,6 @@
 # Contributing
 
-Keep one route tree and explicit server-function paths. Add a regression test at the boundary you change. For app behavior, edit `scripts/browser/application-check.cjs`. Keep the primary workflow usable without scripts in both server-rendered modes.
+Keep one route tree and explicit server-function paths. Add a regression test at the boundary you change. For app behavior, edit `scripts/browser/application-check.cjs`. Keep the primary workflow usable without scripts in every server-rendered build. See [rendering and routing](docs/rendering.md).
 
 ## Focused checks
 
@@ -12,8 +12,8 @@ bun scripts/test-production-config.mjs
 bun scripts/test-pages-package.mjs
 bun scripts/test-pages-production.mjs
 cargo fmt --check
-for feature in ssr csr-shell no-js; do cargo test --locked --features "$feature"; done
-for feature in hydrate csr; do
+for feature in ssr ssr-hydrate ssr-islands csr-shell no-js; do cargo test --locked --features "$feature"; done
+for feature in hydrate hydrate-islands csr; do
   cargo check --locked --lib --target wasm32-unknown-unknown --features "$feature"
 done
 ```

@@ -6,6 +6,7 @@ import { join } from "node:path";
 import { renameLock, renamedPolicy } from "./adoption-lock.mjs";
 import { pagesTemplate, workersTemplate } from "./cloudflare-config.mjs";
 import { projectMetadata } from "./project-metadata.mjs";
+import { selectPlan } from "./render-plan.mjs";
 
 const NAME = /^[a-z](?:[a-z0-9-]{0,58}[a-z0-9])?$/;
 
@@ -29,11 +30,12 @@ function validateLocalDeployment(source, previous, pages) {
   }
 }
 
-export async function adoptProject(root, name, render) {
+export async function adoptProject(root, name, render, hydration) {
   root = await realpath(root);
-  if (render !== undefined && !["hydrate", "csr", "no-js"].includes(render)) throw new Error("Choose hydrate, csr or no-js");
   if (!NAME.test(name ?? "")) throw new Error("project name must be 1–60 lowercase letters, digits, or interior hyphens, starting with a letter");
-  const { cargo, leptos } = await projectMetadata(root);
+  const base = await projectMetadata(root, { overrides: false });
+  const { cargo, leptos } = base;
+  const selected = selectPlan(base, render, hydration);
   const previous = cargo.package.name;
   const files = { cargo: "Cargo.toml", lock: "Cargo.lock", policy: "file-limits.json", worker: "wrangler.toml", migration: ".cfctl/operations/d1-migrations.toml", pages: "pages/wrangler.toml" };
   for (const file of Object.values(files)) {
@@ -55,15 +57,23 @@ export async function adoptProject(root, name, render) {
   if (operation?.length !== 1 || operation[0].id !== `${previous}.d1-migrations-apply`) {
     throw new Error("migration operation identity is customized; reconcile it before adoption");
   }
-  const current = cargo.package.metadata["leptos-cf"].render;
-  if (name === previous && (!render || render === current)) return { changed: false, name };
+  const current = cargo.package.metadata["leptos-cf"];
+  const sameMode = current.render === selected.render && current.hydration === selected.hydration;
+  if (name === previous && sameMode) return { changed: false, name };
 
   const next = { ...originals };
   next.cargo = replaceOnce(next.cargo, `name = "${previous}"`, `name = "${name}"`, "package name");
   next.cargo = replaceOnce(next.cargo, `output-name = "${previous}"`, `output-name = "${name}"`, "output-name");
-  if (render) {
-    next.cargo = replaceOnce(next.cargo, `render = "${current}"`, `render = "${render}"`, "render mode");
-    if (Bun.TOML.parse(next.cargo).package.metadata["leptos-cf"].render !== render) throw new Error("Render mode mismatch");
+  if (!sameMode) {
+    const modeLine = 'render = "' + selected.render + '"';
+    const hydrationLine = 'hydration = "' + selected.hydration + '"';
+    next.cargo = replaceOnce(next.cargo, 'render = "' + current.render + '"',
+      current.hydration === undefined ? modeLine + "\n" + hydrationLine : modeLine, "render mode");
+    if (current.hydration !== undefined) {
+      next.cargo = replaceOnce(next.cargo, 'hydration = "' + current.hydration + '"', hydrationLine, "hydration");
+    }
+    const applied = Bun.TOML.parse(next.cargo).package.metadata["leptos-cf"];
+    if (applied.render !== selected.render || applied.hydration !== selected.hydration) throw new Error("Render settings mismatch");
   }
   next.lock = name === previous ? originals.lock : renameLock(originals.lock, previous, name);
   next.policy = renamedPolicy(originals.policy, originals.lock, next.lock);
@@ -117,11 +127,16 @@ export async function adoptProject(root, name, render) {
 
 if (import.meta.main) {
   try {
-    const [name, flag, mode, ...extra] = process.argv.slice(2);
-    if (!name || extra.length || (flag !== undefined && (flag !== "--render" || !mode))) {
-      throw new Error("Usage: ./scripts/init.sh <name> [--render hydrate|csr|no-js]");
+    const [name, ...args] = process.argv.slice(2);
+    const options = new Map();
+    const usage = "Usage: ./scripts/init.sh <name> [--render ssr|csr|no-js] [--hydration full|islands|none]";
+    if (!name || args.length % 2) throw new Error(usage);
+    for (let i = 0; i < args.length; i += 2) {
+      const flag = args[i];
+      if (!["--render", "--hydration"].includes(flag) || options.has(flag)) throw new Error(usage);
+      options.set(flag, args[i + 1]);
     }
-    const result = await adoptProject(process.cwd(), name, mode);
+    const result = await adoptProject(process.cwd(), name, options.get("--render"), options.get("--hydration"));
     console.log(`[init] ${result.changed ? "Adopted" : "Already using"} local project identity ${result.name}; all application code and migrations are preserved.`);
     console.log("[init] No provider resources changed. Follow docs/application.md and RELEASE.md before release.");
   } catch (error) {

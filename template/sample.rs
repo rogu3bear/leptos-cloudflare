@@ -13,12 +13,31 @@ pub fn TaskForm() -> impl IntoView {
 
     view! {
         <form method="post" action="/api/save_task">
-            <label for="title">"Task title"</label>
-            <input id="title" name="title" required maxlength="120" aria-describedby="hint"/>
-            <small id="hint">"Up to 120 UTF-8 bytes. Stored in this site's D1 database."</small>
+            <TaskTitle/>
             <button type="submit">"Save task"</button>
             <p role="status">{message}</p>
         </form>
+    }
+}
+
+// Keep the router, query state and form submission outside the island.
+#[cfg_attr(any(feature = "ssr-islands", feature = "hydrate-islands"), island)]
+#[cfg_attr(not(any(feature = "ssr-islands", feature = "hydrate-islands")), component)]
+pub fn TaskTitle() -> impl IntoView {
+    let (used, set_used) = signal(None::<usize>);
+    let hint = move || match used.get() {
+        Some(bytes) => format!("{bytes} of 120 UTF-8 bytes"),
+        None => "Up to 120 UTF-8 bytes".to_owned(),
+    };
+    view! {
+        <div class="field">
+            <label for="title">"Task title"</label>
+            <input
+                id="title" name="title" required maxlength="120" aria-describedby="hint"
+                on:input=move |ev| set_used.set(Some(event_target_value(&ev).len()))
+            />
+            <small id="hint">{hint}". Stored in this site's D1 database."</small>
+        </div>
     }
 }
 

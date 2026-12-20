@@ -1,11 +1,11 @@
 {
-  "README.md": "aebbbb5426ff0e9d4c1d5d9f8fb849b20fdacde9c687eca7108e38587501536d",
-  "template/sample.rs": "4be3ee3c0409b47708346f6920ee6f31f409dcd4aa9195e7b55b9625524b095a",
+  "README.md": "ef3042a8960d03db0156c368ff2072d7fcd4a3086e7134dfadf8bbcb508c6b22",
+  "template/sample.rs": "423714d349d952370375863db2dcbbae1b6bf944aa7b44390bcf1321a1b35b6a",
   "template/admission.mjs": "d744332a6ceca9632ae3e2f72e533d1cc9be4a9175e5a639a0121c866d0f5f5d",
-  "template/browser.cjs": "8563e0fb67e3fa38bb3019f77a1ec2622ea0a4fd7bbc97a3156eb8b16e898128",
-  "template/detemplate.mjs": "4e6fe6623d8f1f415b78dec596abbf192ad0ac8950cc8abeeb80846983ec3ca9",
+  "template/browser.cjs": "83fb07c7111ab893b35871c871266c72934153e91cae79f2b84d6c23f96339bb",
+  "template/detemplate.mjs": "bcd3baebd334a524ac560ead60d8306a936d2bd147d4c589e367263535b1006c",
   "template/test-detemplate.mjs": "913a58a77a924dc556c2c9220876b35f345a55dbe9d461af092230bb211853ad",
   "scripts/init.sh": "99499c768d0af012b37b3dc1451e23c2a5e76ca951cc5f18b79fa2f966174bee",
-  "scripts/init-project.mjs": "dc5030db1f0edbbf441d9ff91a19f376a275dab91c2aab056d2d64bb52a7d6e7",
-  "scripts/test-acceptance.mjs": "412a858ce659b24157f0efff7f28b71b8a5b1c3e5a8ed9addadd7fc2ef31a95e"
+  "scripts/init-project.mjs": "7f477709a7120b461fc7ae3f1b173d51cee32f405872198f323cd71ba606bb14",
+  "scripts/test-acceptance.mjs": "f2b993c42d40186017a9c17d9e345e3585276dcc85db9c2e48de46142c53ecda"
 }

@@ -1,7 +1,9 @@
 #[cfg(any(
     all(feature = "csr", feature = "hydrate"),
     all(feature = "ssr", any(feature = "csr", feature = "hydrate")),
-    all(feature = "csr-shell", feature = "no-js")
+    all(feature = "csr-shell", feature = "no-js"),
+    all(feature = "csr-shell", feature = "ssr-hydrate"),
+    all(feature = "no-js", feature = "ssr-hydrate")
 ))]
 compile_error!("Choose one client or server rendering target per build.");
 
@@ -31,6 +33,9 @@ async fn fetch(
 #[wasm_bindgen::prelude::wasm_bindgen]
 pub fn hydrate() {
     console_error_panic_hook::set_once();
+    #[cfg(feature = "hydrate-islands")]
+    leptos::mount::hydrate_islands();
+    #[cfg(not(feature = "hydrate-islands"))]
     leptos::mount::hydrate_body(app::App);
 }
 

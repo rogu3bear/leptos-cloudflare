@@ -1,11 +1,12 @@
 const { test, expect } = require('@playwright/test');
 
 const mode = process.env.LEPTOS_BROWSER_MODE;
+const mark = process.env.LEPTOS_BROWSER_MARK;
 const origin = process.env.LEPTOS_BROWSER_ORIGIN;
 const path = process.env.LEPTOS_BROWSER_PATH;
 const checkApplication = require('./application-check.cjs');
 
-test('the selected client boots exactly once', async ({ page }) => {
+test('document and selected client agree', async ({ page }) => {
   const errors = [];
   const client = [];
   page.on('pageerror', error => errors.push(error.message));
@@ -16,16 +17,18 @@ test('the selected client boots exactly once', async ({ page }) => {
   expect(response.status()).toBe(200);
   await expect(page.locator('main')).toHaveCount(1);
   await expect(page.locator('main h1').first()).toBeVisible();
-  if (mode === 'no-js') {
-    expect(client).toEqual([]);
-    await expect(page.locator('script')).toHaveCount(0);
-  } else {
-    const mark = mode === 'csr' ? 'leptos:mounted' : 'leptos:hydrated';
+  if (mark) {
     await page.waitForFunction(name => performance.getEntriesByName(name, 'mark').length === 1, mark);
     expect(client.some(url => url.endsWith('.wasm'))).toBe(true);
+  } else {
+    expect(client.filter(url => new URL(url).pathname.startsWith('/pkg/'))).toEqual([]);
+    if (mode === 'no-js') {
+      expect(client).toEqual([]);
+      await expect(page.locator('script')).toHaveCount(0);
+    }
   }
+  await checkApplication({ page, interactive: Boolean(mark) });
   expect(errors).toEqual([]);
-  await checkApplication({ page });
 });
 
 if (mode !== 'csr') {
@@ -34,7 +37,7 @@ if (mode !== 'csr') {
     test('navigation and native forms', async ({ page }) => {
       await page.goto(origin + path);
       await expect(page.locator('main h1').first()).toBeVisible();
-      await checkApplication({ page });
+      await checkApplication({ page, interactive: false });
     });
   });
 }

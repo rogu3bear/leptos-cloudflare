@@ -14,7 +14,7 @@ main {
 }
 h1 { font-size: clamp(2rem, 6vw, 3.2rem); line-height: 1.1; letter-spacing: -.035em; }
 a { color: var(--accent); }
-form { display: grid; gap: .75rem; }
+form, .field { display: grid; gap: .75rem; }
 input, button { font: inherit; padding: .65rem 1rem; border-radius: .4rem; }
 input { min-width: 0; border: 1px solid currentColor; }
 button {

@@ -2,6 +2,13 @@ use crate::asset_hashes;
 use leptos::prelude::*;
 
 pub fn shell(options: LeptosOptions) -> impl IntoView {
+    // Match HydrationScripts(islands=true) before constructing the App.
+    // Only #[island] scopes should consume hydration IDs.
+    #[cfg(feature = "ssr-islands")]
+    if let Some(context) = Owner::current_shared_context() {
+        context.set_is_hydrating(false);
+    }
+
     let css = asset_href(&options, "css", asset_hashes::CSS_HASH);
     view! {
         <!DOCTYPE html>
@@ -30,21 +37,25 @@ fn content() -> impl IntoView {
     crate::app::App()
 }
 
-#[cfg(feature = "no-js")]
+#[cfg(not(any(feature = "ssr-hydrate", feature = "csr-shell")))]
 fn client(_: &LeptosOptions) {}
 
-#[cfg(not(feature = "no-js"))]
+#[cfg(any(feature = "ssr-hydrate", feature = "csr-shell"))]
 fn client(options: &LeptosOptions) -> impl IntoView {
     let js = asset_href(options, "js", asset_hashes::JS_HASH);
     let wasm = asset_href(options, "wasm", asset_hashes::WASM_HASH);
     let nonce = leptos::nonce::use_nonce();
-    let (entry, mark) = if cfg!(feature = "csr-shell") {
-        ("mount", "mounted")
-    } else {
-        ("hydrate", "hydrated")
-    };
+    #[cfg(feature = "ssr-islands")]
+    let boot = concat!(
+        include_str!("islands.mjs"),
+        "\napp.hydrate(); await hydrateIslands(document.body, app); performance.mark('leptos:islands');"
+    );
+    #[cfg(feature = "csr-shell")]
+    let boot = "app.mount(); performance.mark('leptos:mounted');";
+    #[cfg(all(feature = "ssr-hydrate", not(feature = "ssr-islands")))]
+    let boot = "app.hydrate(); performance.mark('leptos:hydrated');";
     let script = format!(
-        "import init, {{ {entry} }} from {js:?}; await init({{ module_or_path: {wasm:?} }}); {entry}(); performance.mark('leptos:{mark}');"
+        "import * as app from {js:?}; await app.default({{ module_or_path: {wasm:?} }});\n{boot}"
     );
     view! {
         <link rel="modulepreload" href=js crossorigin="anonymous"/>

@@ -9,11 +9,11 @@ import processes from "./preserve-guard-fds.cjs";
 
 export async function qualifyBrowser(target, pagesReleaseDirectory = null) {
   assert(["workers", "pages"].includes(target));
-  const { render, leptos } = await projectMetadata();
+  const { render, hydration, client, mark, leptos } = await projectMetadata();
   const readyPath = process.env.LEPTOS_BOUNDARY_DOCUMENT_PATH || "/";
   const results = await mkdtemp(join(tmpdir(), "leptos-browser-results-"));
   await withLocalPreview({ pages: target === "pages", pagesReleaseDirectory, readyPath, migrate: true }, async origin => {
-    if (render !== "no-js") {
+    if (client) {
       const history = resolve(process.env.LEPTOS_HYDRATION_HISTORY || "var/hydration-history", leptos["output-name"]);
       const baseline = process.env.LEPTOS_RELEASE_BASELINE;
       await requireBaseline(history, leptos["output-name"], baseline);
@@ -35,11 +35,12 @@ export async function qualifyBrowser(target, pagesReleaseDirectory = null) {
       "--config", resolve("scripts/browser/playwright.config.cjs"), "--reporter=list"], {
       stdio: ["ignore", "inherit", "inherit"],
       env: { ...process.env, LEPTOS_BROWSER_ORIGIN: origin, LEPTOS_BROWSER_PATH: readyPath,
-        LEPTOS_BROWSER_MODE: render, LEPTOS_BROWSER_RESULTS: results },
+        LEPTOS_BROWSER_MODE: render, LEPTOS_BROWSER_HYDRATION: hydration,
+        LEPTOS_BROWSER_MARK: mark ?? "", LEPTOS_BROWSER_RESULTS: results },
     });
     const code = await new Promise((done, fail) => { child.once("error", fail); child.once("close", done); });
     assert.equal(code, 0, `WebKit failed on ${pagesReleaseDirectory || target}. Results: ${results}`);
-    console.log(`[browser] ${pagesReleaseDirectory || target}: ${render} passed`);
+    console.log(`[browser] ${pagesReleaseDirectory || target}: ${render}/${hydration} passed`);
   });
 }
 

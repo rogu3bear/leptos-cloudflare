@@ -103,12 +103,52 @@ try {
   success(run("/bin/bash", ["scripts/init.sh", "cli-app"], { cwd: fixture }));
   assert.equal(Bun.TOML.parse((await snapshot())[0]).package.name, "cli-app");
 
-  for (const mode of ["csr", "no-js", "hydrate"]) {
-    success(run("/bin/bash", ["scripts/init.sh", "cli-app", "--render", mode], { cwd: fixture }));
-    assert.equal(Bun.TOML.parse((await snapshot())[0]).package.metadata["leptos-cf"].render, mode);
-    assert.equal((await adoptProject(fixture, "cli-app", mode)).changed, false);
+  const init = (...args) => run("/bin/bash", ["scripts/init.sh", "cli-app", ...args], { cwd: fixture });
+  for (const [args, render, hydration] of [
+    [["--render", "csr"], "csr", "none"],
+    [["--render", "no-js"], "no-js", "none"],
+    [["--render", "ssr"], "ssr", "full"],
+    [["--hydration", "islands"], "ssr", "islands"],
+    [["--render", "ssr"], "ssr", "islands"],
+    [["--hydration", "none", "--render", "ssr"], "ssr", "none"],
+    [["--render", "hydrate"], "ssr", "full"],
+  ]) {
+    success(init(...args));
+    const config = Bun.TOML.parse((await snapshot())[0]).package.metadata["leptos-cf"];
+    assert.deepEqual([config.render, config.hydration], [render, hydration]);
+    assert.equal((await adoptProject(fixture, "cli-app", render, hydration)).changed, false);
   }
   const named = await snapshot();
+  const select = (mode, hydration) => {
+    const env = { ...process.env };
+    delete env.LEPTOS_RENDER_MODE;
+    delete env.LEPTOS_HYDRATION;
+    if (mode !== undefined) env.LEPTOS_RENDER_MODE = mode;
+    if (hydration !== undefined) env.LEPTOS_HYDRATION = hydration;
+    return run(bun, ["scripts/project-metadata.mjs", "features"], { cwd: fixture, env });
+  };
+  for (const [mode, hydration, features] of [
+    [undefined, undefined, "ssr-hydrate hydrate"], [undefined, "none", "ssr -"],
+    ["ssr", "islands", "ssr-islands hydrate-islands"], ["csr", undefined, "csr-shell csr"],
+    ["no-js", undefined, "no-js -"], ["hydrate", undefined, "ssr-hydrate hydrate"],
+  ]) {
+    const output = select(mode, hydration);
+    success(output);
+    assert.equal(new TextDecoder().decode(output.stdout).trim(), features);
+  }
+  assert.notEqual(select("no-js", "full").exitCode, 0);
+  assert.notEqual(select("csr", "islands").exitCode, 0);
+  assert.deepEqual(await snapshot(), named);
+  for (const invalid of [["--render", "csr", "--hydration", "full"], ["--render", "no-js", "--hydration", "islands"],
+    ["--hydration", "auto"], ["--hydration"], ["--render", "csr", "--render", "ssr"], ["--unknown", "true"]]) {
+    assert.notEqual(init(...invalid).exitCode, 0);
+    assert.deepEqual(await snapshot(), named);
+  }
+  const oldManifest = named[0].replace('render = "ssr"\nhydration = "full"', 'render = "hydrate"');
+  await writeFile(join(fixture, "Cargo.toml"), oldManifest);
+  success(init());
+  assert.deepEqual(await snapshot(), named);
+  console.log("[acceptance] render, hydration, migration of legacy settings and rejection without edits passed");
   await assert.rejects(adoptProject(fixture, "cli-app", "unknown"), /Choose/);
   assert.deepEqual(await snapshot(), named);
   const preCollision = (await snapshot())[1];

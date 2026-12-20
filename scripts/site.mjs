@@ -23,12 +23,12 @@ export async function checkPublic(directory, render, generated = false, prefix =
   }
 }
 
-export async function prepareSite({ render, paths, leptos }, action) {
+export async function prepareSite({ render, client, paths, leptos }, action) {
   for (const path of ["target", "build", paths.site, paths.pkg]) await checkDirectory(path);
   await checkPublic("assets", render);
   if (action === "prepare") {
     await rm(paths.site, { recursive: true, force: true });
-    if (render === "no-js") {
+    if (!client) {
       await cp("assets", paths.site, { recursive: true, errorOnExist: true, force: false });
       await mkdir(paths.pkg);
       await copyFile("style/main.css", join(paths.pkg, leptos["output-name"] + ".css"));

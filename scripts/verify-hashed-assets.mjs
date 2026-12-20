@@ -5,14 +5,15 @@ import { join } from "node:path";
 import { projectMetadata } from "./project-metadata.mjs";
 import { checkPublic } from "./site.mjs";
 
-export async function verifyAssets({ paths, render, leptos, assetPrefix }) {
+export async function verifyAssets({ paths, render, hydration, client, leptos, assetPrefix }) {
   await checkPublic(paths.site, render, true);
   const manifest = JSON.parse(await readFile(paths.manifest));
   const name = leptos["output-name"];
-  const kinds = render === "no-js" ? ["css"] : ["css", "js", "wasm"];
+  const kinds = !client ? ["css"] : ["css", "js", "wasm"];
   assert.equal(manifest.render, render, "Wrong rendering mode in asset manifest");
+  assert.equal(manifest.hydration, hydration, "Wrong hydration setting in asset manifest");
   assert.deepEqual(Object.keys(manifest.hashes).sort(), kinds);
-  assert.deepEqual(Object.keys(manifest).sort(), [...kinds, "hashes", "render"].sort());
+  assert.deepEqual(Object.keys(manifest).sort(), [...kinds, "hashes", "render", "hydration"].sort());
   const pkg = await readdir(paths.pkg);
   for (const file of pkg) {
     const match = /^([a-z][a-z0-9-]*)\.([a-f0-9]{16})\.(css|js|wasm)$/.exec(file);
@@ -24,7 +25,7 @@ export async function verifyAssets({ paths, render, leptos, assetPrefix }) {
     const file = name + "." + manifest.hashes[kind] + "." + kind;
     assert(pkg.includes(file) && manifest[kind] === assetPrefix + file, "Invalid " + kind + " manifest entry");
   }
-  if (render === "no-js") assert.equal(pkg.length, 1);
+  if (!client) assert.equal(pkg.length, 1);
   else {
     const js = await readFile(join(paths.site, manifest.js), "utf8");
     assert(js.includes(`new URL("${manifest.wasm.split("/").pop()}",import.meta.url)`), "JS/WASM pair mismatch");

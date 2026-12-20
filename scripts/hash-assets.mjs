@@ -44,7 +44,7 @@ async function removeStaleHashedFiles(pkgDir, outputName, extension) {
   }
 }
 
-export async function fingerprintSite({ render, leptos, assetPrefix, paths }) {
+export async function fingerprintSite({ render, hydration, client, leptos, assetPrefix, paths }) {
   const outputName = leptos["output-name"];
   const siteRoot = paths.site;
   const pkgDir = paths.pkg;
@@ -53,13 +53,13 @@ export async function fingerprintSite({ render, leptos, assetPrefix, paths }) {
   const wasmPath = join(pkgDir, `${outputName}.wasm`);
   const cssPath = join(pkgDir, `${outputName}.css`);
 
-  if (render === "no-js") {
+  if (!client) {
     const css = await readFile(cssPath);
     const hash = shortHash(css);
     const filename = hashedName(outputName, hash, "css");
     await rename(cssPath, join(pkgDir, filename));
     await writeFile(paths.manifest, JSON.stringify({
-      render, css: assetPrefix + filename, hashes: { css: hash },
+      render, hydration, css: assetPrefix + filename, hashes: { css: hash },
     }, null, 2) + "\n");
     return;
   }
@@ -88,7 +88,7 @@ export async function fingerprintSite({ render, leptos, assetPrefix, paths }) {
   await rm(cssPath, { force: true });
 
   const assetManifest = {
-    render,
+    render, hydration,
     js: `${assetPrefix}${hashedJsName}`,
     wasm: `${assetPrefix}${hashedWasmName}`,
     css: `${assetPrefix}${hashedCssName}`,

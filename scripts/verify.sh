@@ -23,10 +23,10 @@ bun ./scripts/test-pages-production.mjs
 bun ./scripts/test-production-config.mjs
 bun ./scripts/verify-architecture-contract.mjs
 cargo fmt --check
-for feature in ssr csr-shell no-js; do
+for feature in ssr ssr-hydrate ssr-islands csr-shell no-js; do
   cargo test --locked --features "$feature"
 done
-for feature in hydrate csr; do
+for feature in hydrate hydrate-islands csr; do
   cargo check --locked --lib --target wasm32-unknown-unknown --features "$feature"
 done
 ./scripts/security-audit.sh

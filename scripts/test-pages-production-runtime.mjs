@@ -10,10 +10,9 @@ import { withLocalPreview, fetchBoundary } from "./local-preview.mjs";
 import { testBodyLimit } from "./test-body-limit.mjs";
 import { qualifyBrowser } from "./test-browser.mjs";
 import { projectMetadata } from "./project-metadata.mjs";
-
 import { sample, assertDocument, testApplication } from "./test-document.mjs";
 const root = process.cwd();
-const { render } = await projectMetadata(root);
+const project = await projectMetadata(root);
 const documentPath = process.env.LEPTOS_BOUNDARY_DOCUMENT_PATH ?? "/";
 assert.ok(documentPath.startsWith("/") && !documentPath.startsWith("//"));
 const output = join(root, "target", `pages-release-test-${randomUUID()}`);
@@ -38,7 +37,7 @@ try {
     const response = await fetchBoundary(`${origin}${documentPath}`);
     assert.equal(response.status, 200);
     const html = await response.text();
-    assertDocument(response, html, render);
+    assertDocument(response, html, project);
     for (const path of ["/_server/index_bg.wasm", "/functions/index_bg.wasm", "/pkg/%2f..%2f_server/index_bg.wasm", "/pkg/%2f..%2ffunctions/index_bg.wasm"]) {
       const denied = await fetchBoundary(`${origin}${path}`);
       assert.equal(denied.status, 404);
@@ -51,7 +50,7 @@ try {
   });
   await qualifyBrowser("pages", output);
   assert.deepEqual(await verifyReleaseFiles(output), manifest, "local qualification must not change release files");
-  console.log(`[pages-production] ${render}, local bundles, migrations and private modules passed`);
+  console.log(`[pages-production] ${project.render}/${project.hydration}, local bundles, migrations and private modules passed`);
 } finally {
   if (owned) await rm(output, { recursive: true, force: true });
 }

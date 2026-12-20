@@ -46,8 +46,11 @@ pub(super) fn content_security_policy(
 ) -> worker::Result<axum::http::header::HeaderValue> {
     let script_sources = if cfg!(feature = "no-js") {
         "'none'".to_owned()
-    } else {
+    } else if cfg!(any(feature = "ssr-hydrate", feature = "csr-shell")) {
         format!("'self' 'nonce-{nonce}' 'wasm-unsafe-eval'")
+    } else {
+        // SSR without a Leptos client can use app-authored external scripts.
+        "'self'".to_owned()
     };
     let value = format!(
         "default-src 'self'; base-uri 'none'; object-src 'none'; frame-ancestors 'none'; form-action 'self'; img-src 'self' data:; connect-src 'self'; style-src 'self'; script-src {script_sources};"

@@ -1,6 +1,6 @@
 # Release checks
 
-Work from a clean, committed checkout. Run `./scripts/bootstrap.sh` after changing the toolchain. Keep the same rendering mode and history for the build, package and dry run. Run this for a new application with no outgoing release.
+Work from a clean, committed checkout. Run `./scripts/bootstrap.sh` after changing the toolchain. Keep the same renderer, hydration setting and history for the build, package and dry run. Run this for a new application with no outgoing release.
 
 ```bash
 LEPTOS_RELEASE_BASELINE=first-release ./scripts/verify.sh
@@ -8,11 +8,21 @@ LEPTOS_RELEASE_BASELINE=first-release ./scripts/verify.sh
 
 The gate checks source contracts, fingerprints, configuration, Rust formatting and feature builds, RustSec and Bun audits. It builds the selected mode, exercises local Workers, Pages and a private Pages release directory, runs WebKit and ends with a Wrangler dry run. It requires no Cloudflare credentials.
 
-For a template candidate, repeat the command with `LEPTOS_RENDER_MODE` set to each of `hydrate`, `csr` and `no-js`. Also run `node template/test-detemplate.mjs --build` while the sample is present. The review workflow targets branch pushes and manual builds. It has read-only repository permissions and no deployment step. Confirm actual job conclusions for the exact commit.
+For a fresh template candidate verify all [five builds](docs/rendering.md) with the sample present. Use a disposable checkout for this first-release matrix.
+
+```bash
+for profile in ssr/full ssr/islands ssr/none csr/none no-js/none; do
+  LEPTOS_RENDER_MODE="${profile%/*}" LEPTOS_HYDRATION="${profile#*/}" \
+    LEPTOS_RELEASE_BASELINE=first-release ./scripts/verify.sh || exit 1
+done
+node template/test-detemplate.mjs --build
+```
+
+Record both fields from the asset manifest. Verify the live island counter and the native form in WebKit. Pages packaging rejects mismatched settings. Keep the original environment through release preparation. The review workflow targets branch pushes and manual builds. It has read-only repository permissions and no deployment step. Confirm actual job conclusions for the exact commit.
 
 ## Hydration assets during release switches
 
-For a scripted application, keep the outgoing verified site, server build, exact source and a private copy of its client bundle history. The default local history is `var/hydration-history/<output-name>`. A clean builder needs the history restored from trusted release storage. Keep the output name stable. Run from the incoming checkout, using a separate built outgoing checkout and a fresh capture path.
+For CSR or SSR with full or islands hydration, keep the outgoing verified site, server build, exact source and a private copy of its client bundle history. The default local history is `var/hydration-history/<output-name>`. A clean builder needs the history restored from trusted release storage. Keep the output name stable. Run from the incoming checkout, using a separate built outgoing checkout and a fresh capture path.
 
 ```bash
 export LEPTOS_HYDRATION_HISTORY=/path/to/restored-history
@@ -36,7 +46,7 @@ Give server functions stable endpoints. Preserve request, response and authoriza
 
 The build checks literal endpoint syntax and rejects chains. It cannot prove that a target exists or behaves compatibly. Retire aliases only after checking affected clients.
 
-For no-JS to no-JS upgrades set `LEPTOS_RELEASE_BASELINE=no-js`. A no-JS build excludes even archived browser code. Plan a separate cutover for changes between scripted and script-free deployments. Do not use `first-release` to skip a live-client check.
+When both releases omit the Leptos client, use `LEPTOS_RELEASE_BASELINE=no-client`. The previous `no-js` value is still accepted for that case. SSR with hydration disabled and no-JS exclude archived browser bundles. Plan a separate cutover when adding or retiring an existing client. Do not use `first-release` to skip a live-client check.
 
 ## Existing 0.1.x applications
 

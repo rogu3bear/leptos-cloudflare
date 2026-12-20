@@ -42,6 +42,9 @@ worker = { version = "0.9.0", features = ["http", "axum", "d1"], optional = true
 [features]
 csr = ["dep:console_error_panic_hook", "leptos/csr"]
 csr-shell = ["ssr"]
+ssr-hydrate = ["ssr"]
+ssr-islands = ["ssr-hydrate", "leptos/islands"]
+hydrate-islands = ["hydrate", "leptos/islands"]
 no-js = ["ssr"]
 hydrate = [
   "dep:console_error_panic_hook",
@@ -74,4 +77,5 @@ lib-features = []
 lib-default-features = false
 
 [package.metadata.leptos-cf]
-render = "hydrate"
+render = "ssr"
+hydration = "full"

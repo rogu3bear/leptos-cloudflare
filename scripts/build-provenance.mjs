@@ -47,6 +47,7 @@ export async function sourceSnapshot(root) {
     commit,
     dirty,
     renderOverride: process.env.LEPTOS_RENDER_MODE ?? null,
+    hydrationOverride: process.env.LEPTOS_HYDRATION ?? null,
     inputs: digest(JSON.stringify(files)),
     files,
   };

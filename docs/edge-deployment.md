@@ -6,7 +6,7 @@ For local development use [the setup guide](../README.md). Choose a [credential 
 
 The Rust fetch handler receives dynamic requests through `build/_worker.js`. Workers Static Assets can serve matching files in `target/site` before the Worker runs. Keep server modules, secrets and application routes out of that directory. The `DB` binding is for D1. Keep both tracked Wrangler configurations placeholder-only.
 
-1. Run [release verification](../RELEASE.md) on a clean checkout. Record the revision, render mode, asset hashes and bundle size. Check current provider limits and costs for the account.
+1. Run [release verification](../RELEASE.md) on a clean checkout. Record the revision, render mode, hydration setting, asset hashes and bundle size. Check current provider limits and costs for the account.
 2. Confirm the authenticated account, exact Worker, routes, current deployment, all existing bindings and the two databases. Use `./scripts/wrangler.sh d1 list --json` for standalone database readback. Resolve ambiguous identities before proceeding. Preserve an existing deployment and a D1 recovery point.
 3. Generate a private local configuration with separate production and preview IDs from that readback. The generator overwrites the ignored file. Review any prior changes first.
 

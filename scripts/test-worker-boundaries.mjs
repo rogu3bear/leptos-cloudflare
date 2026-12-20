@@ -5,11 +5,11 @@ import { withLocalPreview, fetchBoundary } from "./local-preview.mjs";
 import { testBodyLimit } from "./test-body-limit.mjs";
 import { testHandlerProbe, testMissingRoutingData } from "./test-handler-probe.mjs";
 import { projectMetadata } from "./project-metadata.mjs";
-
 import { sample, assertDocument, testApplication } from "./test-document.mjs";
 const root = process.cwd();
 const pagesMode = process.env.LEPTOS_TEST_PAGES === "1";
-const { leptos, render } = await projectMetadata(root);
+const project = await projectMetadata(root);
+const { leptos, render, hydration, client } = project;
 const documentPath = process.env.LEPTOS_BOUNDARY_DOCUMENT_PATH ?? "/";
 if (!documentPath.startsWith("/") || documentPath.startsWith("//")) throw new Error("boundary document path must be local");
 
@@ -46,13 +46,13 @@ async function runAssertions(origin) {
     documentResponse.headers.get("content-type")?.includes("text/html"),
     "document did not return HTML",
   );
-  assertDocument(documentResponse, documentHtml, render);
+  assertDocument(documentResponse, documentHtml, project);
   const setCookie = documentResponse.headers.get("set-cookie") || "";
   for (const part of ["HttpOnly", "Path=/", "SameSite=Lax"]) assert(setCookie.includes(part), "Missing cookie attribute " + part);
   const again = await fetchBoundary(origin + documentPath, { headers: { cookie: setCookie.split(";")[0] } });
   assert(!again.headers.has("set-cookie"), "valid sessions must not rotate on navigation");
   await again.arrayBuffer();
-  if (render !== "no-js") assert(again.headers.get("content-security-policy") !== documentResponse.headers.get("content-security-policy"), "reused CSP nonce");
+  if (client) assert(again.headers.get("content-security-policy") !== documentResponse.headers.get("content-security-policy"), "reused CSP nonce");
 
   const manifestResponse = await fetchBoundary(`${origin}/asset-manifest.json`);
   assert(manifestResponse.status === 200, `asset manifest returned ${manifestResponse.status}`);
@@ -62,10 +62,11 @@ async function runAssertions(origin) {
   );
   const manifest = await manifestResponse.json();
   assert(manifest.render === render, "asset mode differs from requested build");
-  const asset = render === "no-js" ? manifest.css : manifest.js;
-  const kind = render === "no-js" ? "css" : "js";
+  assert(manifest.hydration === hydration, "asset hydration differs from requested build");
+  const kind = client ? "js" : "css";
+  const asset = manifest[kind];
   assert(new RegExp("^/pkg/" + leptos["output-name"] + "[.][a-f0-9]{16}[.]" + kind + "$").test(asset), "invalid public asset");
-  if (render === "no-js") assert(!manifest.js && !manifest.wasm, "script-free manifest contains a client");
+  if (!client) assert(!manifest.js && !manifest.wasm, "script-free manifest contains a client");
   else assert(documentHtml.includes(manifest.js) && documentHtml.includes(manifest.wasm), "shell and manifest disagree");
   assert(documentHtml.includes(manifest.css), "shell and CSS manifest disagree");
   const assetResponse = await fetchBoundary(`${origin}${asset}`);
@@ -142,7 +143,7 @@ async function main() {
     await runAssertions(origin);
     await testBodyLimit(origin, { sample });
     await testApplication(origin, store);
-    console.log(`[boundaries] ${pagesMode ? "Pages" : "Workers"} ${render} documents, assets, API and D1 checks passed`);
+    console.log(`[boundaries] ${pagesMode ? "Pages" : "Workers"} ${render}/${hydration} documents, assets, API and D1 checks passed`);
   });
 }
 
