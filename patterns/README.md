@@ -70,6 +70,9 @@ This keeps the second layer honest: pattern examples and docs can build on the c
 - [Dynamic Entity Detail](./dynamic-entity-detail/) — Typed server functions, ParamSegment routing, fine-grained reactivity, optimistic updates, and independent loading sections.
 - [Realtime Durable Object](./realtime-durable-object/) — Upgrade handoff from `/realtime/socket` into Durable Objects for shared realtime rooms, presence, fanout, and hibernating WebSockets.
 - [Shared Layout Composition](./shared-layout/) — Practical persistent UI layout that works cleanly with SSR/hydration.
+- [Extension application shell](./extension-app-shell/) — Add a protected operations page, with authorization on both the initial render and direct server calls.
+- [Rust domain logic in Workers](./rust-worker-adapter/) — Call Rust directly or share a decision with a TypeScript Worker through a checked WASM interface.
+- [Rust/UI on Workers](./rust-ui/) — Try a form and native dialog in a separate copy, then measure Worker and browser size changes. Experimental.
 
 More patterns (auth, R2 uploads, background work, etc.) are planned.
 

@@ -1,0 +1,43 @@
+diff --git a/Cargo.toml b/Cargo.toml
+--- a/Cargo.toml
++++ b/Cargo.toml
+@@ -23,3 +23,8 @@
+ [dependencies]
++icons = { version = "=0.18.3", features = ["leptos"] }
++leptos_ui = "=0.3.22"
++strum = { version = "=0.28.0", features = ["derive"] }
++tw_merge = { version = "=0.1.21", features = ["variant"] }
++web-sys = { version = "=0.3.107", features = ["HtmlDialogElement"] }
+ hmac = { version = "0.12.1", optional = true }
+ sha2 = { version = "0.10.9", optional = true }
+diff --git a/src/components/mod.rs b/src/components/mod.rs
+--- a/src/components/mod.rs
++++ b/src/components/mod.rs
+@@ -6,4 +6,5 @@
+ pub mod patterns_page;
+ pub mod resource_explorer;
++pub mod rust_ui;
+ pub mod start_page;
+ pub mod todo_detail_page;
+diff --git a/src/app.rs b/src/app.rs
+--- a/src/app.rs
++++ b/src/app.rs
+@@ -13,4 +13,5 @@
+ use crate::components::patterns_page::PatternsPage;
+ use crate::components::resource_explorer::{ResourceDetailPage, ResourceExplorerPage};
++use crate::components::rust_ui::RustUiPage;
+ use crate::components::start_page::StartPage;
+ use crate::components::todo_detail_page::TodoDetailPage;
+@@ -36,4 +37,5 @@
+                     <Route path=StaticSegment("architecture") view=ArchitecturePage ssr=SsrMode::OutOfOrder/>
+                     <Route path=StaticSegment("patterns") view=PatternsPage ssr=SsrMode::OutOfOrder/>
++                    <Route path=(StaticSegment("patterns"), StaticSegment("rust-ui")) view=RustUiPage ssr=SsrMode::Async/>
+                     // Bounded data is included in the HTML before hydration.
+                     <Route path=(StaticSegment("patterns"), StaticSegment("resource-explorer")) view=ResourceExplorerPage ssr=SsrMode::Async/>
+diff --git a/src/components/patterns_page.rs b/src/components/patterns_page.rs
+--- a/src/components/patterns_page.rs
++++ b/src/components/patterns_page.rs
+@@ -20,2 +20,3 @@
+                 <ActionLink href="/patterns/resource-explorer">"Try resource explorer"</ActionLink>
++                <ActionLink href="/patterns/rust-ui" tone=ControlTone::Secondary>"Try Rust/UI"</ActionLink>
+             </section>
