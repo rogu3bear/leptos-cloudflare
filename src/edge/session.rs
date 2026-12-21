@@ -96,7 +96,12 @@ pub(super) fn session_cookie_header_value(
 }
 
 fn is_secure_request(req: &worker::HttpRequest) -> bool {
-    req.uri().scheme_str() != Some("http")
+    req.uri().scheme_str() == Some("https")
+        || req
+            .headers()
+            .get("x-forwarded-proto")
+            .and_then(|value| value.to_str().ok())
+            .is_some_and(|value| value.eq_ignore_ascii_case("https"))
 }
 
 fn client_ip(req: &worker::HttpRequest) -> Option<String> {
