@@ -1,4 +1,5 @@
 const SESSION_COOKIE_NAME: &str = "leptos_cf_session";
+const SECURE_SESSION_COOKIE_NAME: &str = "__Host-leptos_cf_session";
 const SESSION_COOKIE_MAX_AGE_SECONDS: u32 = 60 * 60 * 24 * 30;
 const SESSION_ID_BYTES: usize = 32;
 
@@ -11,16 +12,17 @@ pub(super) struct RequestIdentity {
 }
 
 pub(super) fn request_identity(req: &worker::HttpRequest) -> worker::Result<RequestIdentity> {
-    let session_id = request_session_id(req);
+    let secure_cookie = is_secure_request(req);
+    let session_id = request_session_id(req, secure_cookie);
     Ok(match session_id {
         Some(session_id) => RequestIdentity {
-            secure_cookie: is_secure_request(req),
+            secure_cookie,
             client_ip: client_ip(req),
             session_id,
             set_cookie: false,
         },
         None => RequestIdentity {
-            secure_cookie: is_secure_request(req),
+            secure_cookie,
             client_ip: client_ip(req),
             session_id: random_session_id()?,
             set_cookie: true,
@@ -28,17 +30,25 @@ pub(super) fn request_identity(req: &worker::HttpRequest) -> worker::Result<Requ
     })
 }
 
-fn request_session_id(req: &worker::HttpRequest) -> Option<String> {
+fn request_session_id(req: &worker::HttpRequest, secure_cookie: bool) -> Option<String> {
     req.headers()
         .get("cookie")
         .and_then(|value| value.to_str().ok())
-        .and_then(parse_session_cookie)
+        .and_then(|value| parse_session_cookie(value, session_cookie_name(secure_cookie)))
 }
 
-fn parse_session_cookie(cookie_header: &str) -> Option<String> {
+fn session_cookie_name(secure_cookie: bool) -> &'static str {
+    if secure_cookie {
+        SECURE_SESSION_COOKIE_NAME
+    } else {
+        SESSION_COOKIE_NAME
+    }
+}
+
+fn parse_session_cookie(cookie_header: &str, expected_name: &str) -> Option<String> {
     cookie_header.split(';').map(str::trim).find_map(|cookie| {
         let (name, value) = cookie.split_once('=')?;
-        if name == SESSION_COOKIE_NAME && valid_session_id(value) {
+        if name == expected_name && valid_session_id(value) {
             Some(value.to_string())
         } else {
             None
@@ -78,7 +88,8 @@ pub(super) fn session_cookie_header_value(
         ""
     };
     let value = format!(
-        "{SESSION_COOKIE_NAME}={}; HttpOnly; Path=/; SameSite=Lax; Max-Age={SESSION_COOKIE_MAX_AGE_SECONDS}{secure}",
+        "{}={}; HttpOnly; Path=/; SameSite=Lax; Max-Age={SESSION_COOKIE_MAX_AGE_SECONDS}{secure}",
+        session_cookie_name(request_identity.secure_cookie),
         request_identity.session_id
     );
     axum::http::header::HeaderValue::from_str(&value)
