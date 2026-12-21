@@ -25,13 +25,6 @@ try {
   const snapshot = () => Promise.all(identityFiles.map((path) => readFile(join(fixture, path), "utf8")));
   const original = await snapshot();
   const oldName = Bun.TOML.parse(original[0]).package.name;
-  const referencePage = join(fixture, "src/components/architecture_page.rs");
-  const referenceBefore = await readFile(referencePage, "utf8");
-  if (Bun.TOML.parse(original[0]).package.metadata["leptos-cf"]["reference-site"]) {
-    await writeFile(referencePage, "// required reference explanation removed\n");
-    assert.notEqual(run(bun, ["scripts/verify-architecture-contract.mjs"], { cwd: fixture }).exitCode, 0);
-    await writeFile(referencePage, referenceBefore);
-  }
   assert.equal((await adoptProject(fixture, oldName)).changed, false);
   await writeFile(join(fixture, "pages/wrangler.toml"), original[4].replaceAll("00000000-0000-0000-0000-000000000000", "12345678-1234-4abc-9def-1234567890ab"));
   const boundPages = await snapshot();
@@ -73,11 +66,11 @@ try {
   assert.deepEqual(await snapshot(), original);
   assert.equal(await readFile(collision, "utf8"), "existing-file-must-survive");
   await rm(collision);
-  const homeBefore = await readFile(join(fixture, "src/components/home_page.rs"));
+  const homeBefore = await readFile(join(fixture, "src/app.rs"));
   const migrationsBefore = await Promise.all((await readdir(join(fixture, "migrations"))).map(async (name) => [name, await readFile(join(fixture, "migrations", name), "utf8")]));
   const adopted = await adoptProject(fixture, "sample-app");
   assert.equal(adopted.changed, true);
-  assert.deepEqual(await readFile(join(fixture, "src/components/home_page.rs")), homeBefore);
+  assert.deepEqual(await readFile(join(fixture, "src/app.rs")), homeBefore);
   for (const [name, bytes] of migrationsBefore) assert.equal(await readFile(join(fixture, "migrations", name), "utf8"), bytes);
   const after = await snapshot();
   await writeFile(join(fixture, "pages/wrangler.toml"), after[4].replace("sample-app-db", "other-db"));
@@ -88,16 +81,13 @@ try {
   assert.deepEqual(names, [...names].sort(), "adoption preserves canonical Cargo package ordering");
   assert.equal(Bun.TOML.parse(after[0]).package.name, "sample-app");
   assert.equal(Bun.TOML.parse(after[0]).package.metadata.leptos["output-name"], "sample-app");
-  assert.equal(Bun.TOML.parse(after[0]).package.metadata["leptos-cf"]["reference-site"], false);
+  assert.equal(Bun.TOML.parse(after[0]).package.metadata["leptos-cf"].render, Bun.TOML.parse(original[0]).package.metadata["leptos-cf"].render);
   assert.ok(Bun.TOML.parse(after[1]).package.some((pkg) => pkg.name === "sample-app"));
   assert.equal(Bun.TOML.parse(after[2]).name, "sample-app");
   assert.equal(Bun.TOML.parse(after[2]).d1_databases[0].database_name, "sample-app-db");
   assert.equal(Bun.TOML.parse(after[3]).operation[0].id, "sample-app.d1-migrations-apply");
   assert.equal(Bun.TOML.parse(after[4]).name, "sample-app");
   assert.equal(Bun.TOML.parse(after[4]).d1_databases[0].database_name, "sample-app-db");
-  // An adopter can replace public copy and remove the reference architecture page
-  // without changing or disabling the runtime contract checks.
-  await writeFile(join(fixture, "src/components/architecture_page.rs"), "// replaced application page\n");
   success(run(bun, ["scripts/verify-architecture-contract.mjs"], { cwd: fixture }));
   success(run(bun, ["scripts/test-production-config.mjs"], { cwd: fixture }));
   await writeFile(join(fixture, "wrangler.toml"), after[2].replace('main = "build/_worker.js"', 'main = "wrong.js"'));
@@ -113,6 +103,54 @@ try {
   success(run("/bin/bash", ["scripts/init.sh", "cli-app"], { cwd: fixture }));
   assert.equal(Bun.TOML.parse((await snapshot())[0]).package.name, "cli-app");
 
+  const init = (...args) => run("/bin/bash", ["scripts/init.sh", "cli-app", ...args], { cwd: fixture });
+  for (const [args, render, hydration] of [
+    [["--render", "csr"], "csr", "none"],
+    [["--render", "no-js"], "no-js", "none"],
+    [["--render", "ssr"], "ssr", "full"],
+    [["--hydration", "islands"], "ssr", "islands"],
+    [["--render", "ssr"], "ssr", "islands"],
+    [["--hydration", "none", "--render", "ssr"], "ssr", "none"],
+    [["--render", "hydrate"], "ssr", "full"],
+  ]) {
+    success(init(...args));
+    const config = Bun.TOML.parse((await snapshot())[0]).package.metadata["leptos-cf"];
+    assert.deepEqual([config.render, config.hydration], [render, hydration]);
+    assert.equal((await adoptProject(fixture, "cli-app", render, hydration)).changed, false);
+  }
+  const named = await snapshot();
+  const select = (mode, hydration) => {
+    const env = { ...process.env };
+    delete env.LEPTOS_RENDER_MODE;
+    delete env.LEPTOS_HYDRATION;
+    if (mode !== undefined) env.LEPTOS_RENDER_MODE = mode;
+    if (hydration !== undefined) env.LEPTOS_HYDRATION = hydration;
+    return run(bun, ["scripts/project-metadata.mjs", "features"], { cwd: fixture, env });
+  };
+  for (const [mode, hydration, features] of [
+    [undefined, undefined, "ssr-hydrate hydrate"], [undefined, "none", "ssr -"],
+    ["ssr", "islands", "ssr-islands hydrate-islands"], ["csr", undefined, "csr-shell csr"],
+    ["no-js", undefined, "no-js -"], ["hydrate", undefined, "ssr-hydrate hydrate"],
+  ]) {
+    const output = select(mode, hydration);
+    success(output);
+    assert.equal(new TextDecoder().decode(output.stdout).trim(), features);
+  }
+  assert.notEqual(select("no-js", "full").exitCode, 0);
+  assert.notEqual(select("csr", "islands").exitCode, 0);
+  assert.deepEqual(await snapshot(), named);
+  for (const invalid of [["--render", "csr", "--hydration", "full"], ["--render", "no-js", "--hydration", "islands"],
+    ["--hydration", "auto"], ["--hydration"], ["--render", "csr", "--render", "ssr"], ["--unknown", "true"]]) {
+    assert.notEqual(init(...invalid).exitCode, 0);
+    assert.deepEqual(await snapshot(), named);
+  }
+  const oldManifest = named[0].replace('render = "ssr"\nhydration = "full"', 'render = "hydrate"');
+  await writeFile(join(fixture, "Cargo.toml"), oldManifest);
+  success(init());
+  assert.deepEqual(await snapshot(), named);
+  console.log("[acceptance] render, hydration, migration of legacy settings and rejection without edits passed");
+  await assert.rejects(adoptProject(fixture, "cli-app", "unknown"), /Choose/);
+  assert.deepEqual(await snapshot(), named);
   const preCollision = (await snapshot())[1];
   await adoptProject(fixture, "inventory");
   assert.match((await snapshot())[1], /^ "inventory [0-9.]+",$/m);
@@ -129,12 +167,6 @@ try {
     await adoptProject(fixture, "cli-app");
     assert.equal((await snapshot())[1], preCollision);
   }
-
-  const commentedCargo = (await snapshot())[0].replace("reference-site = false", "reference-site = true # public template");
-  await writeFile(join(fixture, "Cargo.toml"), commentedCargo);
-  await adoptProject(fixture, "comment-app");
-  assert.equal(Bun.TOML.parse((await snapshot())[0]).package.metadata["leptos-cf"]["reference-site"], false);
-  assert.ok((await snapshot())[0].includes("reference-site = false # public template"));
 
   const bin = join(temporary, "bin");
   await mkdir(bin);

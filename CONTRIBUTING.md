@@ -1,34 +1,25 @@
 # Contributing
 
-Thanks for helping improve `leptos-cf`.
+Keep one route tree and explicit server-function paths. Add a regression test at the boundary you change. For app behavior, edit `scripts/browser/application-check.cjs`. Keep the primary workflow usable without scripts in every server-rendered build. See [rendering and routing](docs/rendering.md).
 
-## Development Setup
+## Focused checks
 
 ```bash
-# With Bun and Node.js 22.19+ on PATH
-rustup toolchain install stable
-rustup target add wasm32-unknown-unknown
-cargo install cargo-audit --locked
-./scripts/bootstrap.sh
+node scripts/test-render-modes.mjs
+node scripts/test-worker-entry.mjs
+node scripts/test-asset-fingerprints.mjs
+bun scripts/test-production-config.mjs
+bun scripts/test-pages-package.mjs
+bun scripts/test-pages-production.mjs
+cargo fmt --check
+for feature in ssr ssr-hydrate ssr-islands csr-shell no-js; do cargo test --locked --features "$feature"; done
+for feature in hydrate hydrate-islands csr; do
+  cargo check --locked --lib --target wasm32-unknown-unknown --features "$feature"
+done
 ```
 
-## Expected Checks
+If the template directory is present, run `node template/admission.mjs`, `bun scripts/test-acceptance.mjs` and `node template/test-detemplate.mjs`. Review every change to a removable file before updating its SHA-256 in `template/files.json`. The inventory protects adopters' edits. Never regenerate it in an app to force a deletion.
 
-Follow [Change and verify](README.md#change-and-verify) before opening a pull
-request. It covers the required release baseline, full local gate and focused
-checks.
+Before removing the sample, run `node template/test-detemplate.mjs --build` with the full toolchain to exercise an initialized, detemplated copy. The test creates a temporary Git repository, preserves a user component and the migration files, and runs the resulting app's release gate.
 
-`wrangler.toml` contains placeholder D1 IDs for local use. Project naming preserves them. Use the [Workers guide](docs/edge-deployment.md)
-or the [Pages guide](docs/pages-production.md) to prepare production configuration.
-
-## Change Boundaries
-
-- Keep generated output out of git.
-- Keep docs and verification scripts aligned with runtime behavior.
-- Prefer small, explicit examples over hidden magic.
-- Do not add real service IDs, tokens, or personal environment values to examples.
-- If you add a new Cloudflare binding, document the binding, local setup, deploy proof, and failure mode.
-
-## Realtime Features
-
-Read `docs/realtime.md` before adding WebSocket behavior. Request-scoped capability checks may stay in the Worker. Shared state, rooms, collaboration, presence, fanout, and reconnect state should use Durable Objects.
+Run [release verification](RELEASE.md) for every mode affected by the change. Include the exact source revision, test results, missing evidence and any API or migration compatibility decisions in the review. Report security concerns [privately](SECURITY.md).

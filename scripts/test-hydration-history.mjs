@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { workersTemplate } from "./cloudflare-config.mjs";
 import { fingerprintAssets } from "./hash-assets.mjs";
 import { requireBaseline, capturePrevious, saveBundle, restoreBundles } from "./hydration-history.mjs";
+import { projectMetadata } from "./project-metadata.mjs";
 
 const tmp = await mkdtemp(join(tmpdir(), "hydration-history-"));
 const history = join(tmp, "history");
@@ -29,6 +30,20 @@ async function site(label) {
   return {root, manifest};
 }
 try {
+  const fixture = await readFile("Cargo.toml", "utf8");
+  await writeFile(join(tmp, "Cargo.toml"), fixture.replace(/^hydration = ".+"\n/m, "").replace(/^render = ".+"$/m, "reference-site = true"));
+  await assert.rejects(projectMetadata(tmp), /Choose ssr/);
+  const legacy = await projectMetadata(tmp, { captureOutgoing: true });
+  assert.deepEqual([legacy.render, legacy.hydration], ["ssr", "full"]);
+  const inactive = join(tmp, "inactive");
+  await mkdir(inactive);
+  for (const render of ["ssr", "no-js"]) {
+    const manifest = { render, hydration: "none" };
+    await writeFile(join(inactive, "asset-manifest.json"), JSON.stringify(manifest));
+    await capturePrevious(inactive, history, app, false);
+    await writeFile(join(inactive, "asset-manifest.json"), JSON.stringify({ ...manifest, js: "stale.js" }));
+    await assert.rejects(capturePrevious(inactive, history, app, false), /Unexpected client/);
+  }
   const current = await readFile("wrangler.toml", "utf8");
   const earlier = current.replace(/compatibility_date = ".+"/, 'compatibility_date = "2026-08-10"');
   assert.throws(() => workersTemplate(earlier), /compatibility_date/);

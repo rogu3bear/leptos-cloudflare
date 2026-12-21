@@ -1,5 +1,11 @@
-const SESSION_COOKIE_NAME: &str = "leptos_cf_session";
-const SECURE_SESSION_COOKIE_NAME: &str = "__Host-leptos_cf_session";
+fn cookie_name(secure: bool) -> &'static str {
+    if secure {
+        "__Host-leptos_cf_session"
+    } else {
+        "leptos_cf_session"
+    }
+}
+
 const SESSION_COOKIE_MAX_AGE_SECONDS: u32 = 60 * 60 * 24 * 30;
 const SESSION_ID_BYTES: usize = 32;
 
@@ -31,29 +37,22 @@ pub(super) fn request_identity(req: &worker::HttpRequest) -> worker::Result<Requ
 }
 
 fn request_session_id(req: &worker::HttpRequest, secure_cookie: bool) -> Option<String> {
-    req.headers()
-        .get("cookie")
-        .and_then(|value| value.to_str().ok())
-        .and_then(|value| parse_session_cookie(value, session_cookie_name(secure_cookie)))
-}
-
-fn session_cookie_name(secure_cookie: bool) -> &'static str {
-    if secure_cookie {
-        SECURE_SESSION_COOKIE_NAME
-    } else {
-        SESSION_COOKIE_NAME
+    let all = req.headers().get_all("cookie");
+    let mut headers = all.iter();
+    let cookies = headers.next()?.to_str().ok()?;
+    if headers.next().is_some() {
+        return None;
     }
+    parse_session_cookie(cookies, secure_cookie)
 }
 
-fn parse_session_cookie(cookie_header: &str, expected_name: &str) -> Option<String> {
-    cookie_header.split(';').map(str::trim).find_map(|cookie| {
-        let (name, value) = cookie.split_once('=')?;
-        if name == expected_name && valid_session_id(value) {
-            Some(value.to_string())
-        } else {
-            None
-        }
-    })
+fn parse_session_cookie(header: &str, secure: bool) -> Option<String> {
+    let mut matches = header.split(';').filter_map(|part| {
+        let (name, value) = part.trim().split_once('=')?;
+        (name == cookie_name(secure)).then_some(value)
+    });
+    let value = matches.next()?;
+    (valid_session_id(value) && matches.next().is_none()).then(|| value.to_owned())
 }
 
 fn valid_session_id(value: &str) -> bool {
@@ -87,9 +86,9 @@ pub(super) fn session_cookie_header_value(
     } else {
         ""
     };
+    let name = cookie_name(request_identity.secure_cookie);
     let value = format!(
-        "{}={}; HttpOnly; Path=/; SameSite=Lax; Max-Age={SESSION_COOKIE_MAX_AGE_SECONDS}{secure}",
-        session_cookie_name(request_identity.secure_cookie),
+        "{name}={}; HttpOnly; Path=/; SameSite=Lax; Max-Age={SESSION_COOKIE_MAX_AGE_SECONDS}{secure}",
         request_identity.session_id
     );
     axum::http::header::HeaderValue::from_str(&value)
@@ -97,12 +96,7 @@ pub(super) fn session_cookie_header_value(
 }
 
 fn is_secure_request(req: &worker::HttpRequest) -> bool {
-    req.uri().scheme_str() == Some("https")
-        || req
-            .headers()
-            .get("x-forwarded-proto")
-            .and_then(|value| value.to_str().ok())
-            .is_some_and(|value| value.eq_ignore_ascii_case("https"))
+    req.uri().scheme_str() != Some("http")
 }
 
 fn client_ip(req: &worker::HttpRequest) -> Option<String> {
@@ -113,4 +107,23 @@ fn client_ip(req: &worker::HttpRequest) -> Option<String> {
         .parse::<std::net::IpAddr>()
         .ok()
         .map(|ip| ip.to_string())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn cookie_scope_and_ambiguity() {
+        let id = "a".repeat(64);
+        let plain = format!("leptos_cf_session={id}");
+        let secure = format!("__Host-{plain}");
+        assert_eq!(parse_session_cookie(&secure, true), Some(id.clone()));
+        assert_eq!(parse_session_cookie(&plain, false), Some(id));
+        assert_eq!(parse_session_cookie(&plain, true), None);
+        assert_eq!(parse_session_cookie(&secure, false), None);
+        let duplicate = format!("{plain}; {plain}");
+        assert_eq!(parse_session_cookie(&duplicate, false), None);
+        assert_eq!(parse_session_cookie("leptos_cf_session=short", false), None);
+    }
 }

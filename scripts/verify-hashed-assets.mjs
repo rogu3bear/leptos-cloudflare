@@ -1,86 +1,39 @@
-#!/usr/bin/env bun
-
+import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
-import { existsSync } from "node:fs";
-import { readFile } from "node:fs/promises";
+import { readFile, readdir } from "node:fs/promises";
 import { join } from "node:path";
 import { projectMetadata } from "./project-metadata.mjs";
+import { checkPublic } from "./site.mjs";
 
-async function main() {
-  const { root: workspaceRoot, leptos, assetPrefix, paths } = await projectMetadata();
-  const outputName = leptos["output-name"];
-  const siteRoot = paths.site;
-  const pkgDir = paths.pkg;
-
-  const manifestPath = join(siteRoot, "asset-manifest.json");
-  const generatedHashesPath = join(workspaceRoot, "target/asset-hashes.env");
-  const headersPath = join(siteRoot, "_headers");
-
-  if (!existsSync(manifestPath)) {
-    throw new Error(`missing asset manifest: ${manifestPath}`);
+export async function verifyAssets({ paths, render, hydration, client, leptos, assetPrefix }) {
+  await checkPublic(paths.site, render, true);
+  const manifest = JSON.parse(await readFile(paths.manifest));
+  const name = leptos["output-name"];
+  const kinds = !client ? ["css"] : ["css", "js", "wasm"];
+  assert.equal(manifest.render, render, "Wrong rendering mode in asset manifest");
+  assert.equal(manifest.hydration, hydration, "Wrong hydration setting in asset manifest");
+  assert.deepEqual(Object.keys(manifest.hashes).sort(), kinds);
+  assert.deepEqual(Object.keys(manifest).sort(), [...kinds, "hashes", "render", "hydration"].sort());
+  const pkg = await readdir(paths.pkg);
+  for (const file of pkg) {
+    const match = /^([a-z][a-z0-9-]*)\.([a-f0-9]{16})\.(css|js|wasm)$/.exec(file);
+    assert(match && match[1] === name && kinds.includes(match[3]), "Unrecognized public bundle: " + file);
+    const actual = createHash("sha256").update(await readFile(join(paths.pkg, file))).digest("hex").slice(0, 16);
+    assert.equal(actual, match[2], "Fingerprint mismatch: " + file);
   }
-  if (!existsSync(generatedHashesPath)) {
-    throw new Error(`missing generated asset hash env file: ${generatedHashesPath}`);
+  for (const kind of kinds) {
+    const file = name + "." + manifest.hashes[kind] + "." + kind;
+    assert(pkg.includes(file) && manifest[kind] === assetPrefix + file, "Invalid " + kind + " manifest entry");
   }
-  if (!existsSync(headersPath)) {
-    throw new Error(`missing copied Cloudflare asset headers file: ${headersPath}`);
+  if (!client) assert.equal(pkg.length, 1);
+  else {
+    const js = await readFile(join(paths.site, manifest.js), "utf8");
+    assert(js.includes(`new URL("${manifest.wasm.split("/").pop()}",import.meta.url)`), "JS/WASM pair mismatch");
   }
-
-  const manifest = JSON.parse(await readFile(manifestPath, "utf8"));
-  const generatedHashes = await readFile(generatedHashesPath, "utf8");
-  const headersFile = await readFile(headersPath, "utf8");
-
-  for (const [kind, href] of Object.entries({
-    js: manifest.js,
-    wasm: manifest.wasm,
-    css: manifest.css,
-  })) {
-    const hash = manifest.hashes?.[kind];
-    if (!/^[a-f0-9]{16}$/.test(hash ?? "") || href !== `${assetPrefix}${outputName}.${hash}.${kind}`) {
-      throw new Error(`${kind} manifest entry is not hashed: ${href}`);
-    }
-
-    const filePath = join(siteRoot, href.replace(/^\//, ""));
-    if (!existsSync(filePath)) {
-      throw new Error(`${kind} manifest entry does not exist: ${filePath}`);
-    }
-    const actualHash = createHash("sha256").update(await readFile(filePath)).digest("hex").slice(0, 16);
-    if (actualHash !== hash) throw new Error(`${kind} filename does not match served bytes`);
-  }
-
-  const js = await readFile(join(siteRoot, manifest.js.slice(1)), "utf8");
-  if (!js.includes(`new URL("${manifest.wasm.split("/").pop()}",import.meta.url)`)) {
-    throw new Error("JavaScript does not reference the manifest WASM asset");
-  }
-
-  for (const extension of ["js", "wasm", "css"]) {
-    const unhashedPath = join(pkgDir, `${outputName}.${extension}`);
-    if (existsSync(unhashedPath)) {
-      throw new Error(`unhashed production asset still exists: ${unhashedPath}`);
-    }
-  }
-
-  for (const [kind, hash] of Object.entries(manifest.hashes)) {
-    if (!generatedHashes.includes(`export LEPTOS_EDGE_${kind.toUpperCase()}_HASH="${hash}"`)) {
-      throw new Error(`generated asset hash env values are out of sync for ${kind}`);
-    }
-  }
-
-  for (const requiredSnippet of [
-    `${assetPrefix}*`,
-    "Cache-Control: public, max-age=31536000, immutable",
-    "/asset-manifest.json",
-    "Cache-Control: no-store",
-  ]) {
-    if (!headersFile.includes(requiredSnippet)) {
-      throw new Error(`_headers is missing required cache rule snippet: ${requiredSnippet}`);
-    }
-  }
-
-  console.log("[verify-hashed-assets] hashed assets and compile-time hash env values are in sync");
+  const headers = await readFile(join(paths.site, "_headers"), "utf8");
+  assert(headers.includes(assetPrefix + "*\n  Cache-Control: public, max-age=31536000, immutable"));
+  assert(headers.includes("/asset-manifest.json\n  Cache-Control: no-store"));
+  return kinds.map(kind => manifest.hashes[kind]);
 }
 
-main().catch((error) => {
-  console.error(`[verify-hashed-assets] ${error.message}`);
-  process.exit(1);
-});
+if (import.meta.main) console.log((await verifyAssets(await projectMetadata())).join(" "));

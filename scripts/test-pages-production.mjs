@@ -84,7 +84,7 @@ if (import.meta.main) {
   const fixture = await mkdtemp(join(tmpdir(), "leptos-build-provenance-"));
   try {
     for (const directory of [".cargo", ".cfctl/operations", "migrations", "src", "scripts", "style", "assets", "build", "target/site", "pages"]) await mkdir(join(fixture, directory), { recursive: true });
-    for (const path of ["Cargo.toml", "Cargo.lock", ".cfctl/operations/d1-migrations.toml", "package.json", "bun.lock", "wrangler.toml", "pages/wrangler.toml", "pages/package.json", "src/app.rs", "build/_worker.js", "build/index.js", "build/index_bg.wasm", "target/site/logo.svg"]) await writeFile(join(fixture, path), "fixture");
+    for (const path of ["Cargo.toml", "Cargo.lock", ".cfctl/operations/d1-migrations.toml", "package.json", "bun.lock", "wrangler.toml", "pages/wrangler.toml", "pages/package.json", "src/app.rs", "build/_worker.js", "build/index.js", "build/index_bg.wasm", "target/site/logo.svg"]) await writeFile(join(fixture, path), path.endsWith(".json") ? "{}" : "fixture");
     const script = resolve("scripts/build-provenance.mjs");
     const run = (phase) => Bun.spawnSync([process.execPath, script, phase], { cwd: fixture, stdout: "pipe", stderr: "pipe" });
     assert.equal(run("start").exitCode, 0);
@@ -94,6 +94,14 @@ if (import.meta.main) {
     assert.equal(run("start").exitCode, 0, "a source archive can build before its first commit");
     assert.equal(run("finish").exitCode, 0);
     const initial = await validateBuild(fixture);
+    const inherited = process.env.LEPTOS_HYDRATION;
+    try {
+      process.env.LEPTOS_HYDRATION = inherited === "full" ? "none" : "full";
+      await assert.rejects(validateBuild(fixture), /source changed/);
+    } finally {
+      if (inherited === undefined) delete process.env.LEPTOS_HYDRATION;
+      else process.env.LEPTOS_HYDRATION = inherited;
+    }
     assert.equal(initial.source.commit, null);
     assert.equal(initial.source.dirty, true);
     assert.equal(commandPlan(fixtureIdentity, initial.source).status, "qualification-only");

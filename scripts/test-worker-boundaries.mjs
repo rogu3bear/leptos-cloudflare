@@ -2,18 +2,15 @@
 
 import { createConnection } from "node:net";
 import { withLocalPreview, fetchBoundary } from "./local-preview.mjs";
-import { testResourceExplorer } from "./test-resource-explorer.mjs";
 import { testBodyLimit } from "./test-body-limit.mjs";
-import { testTodoAdmission } from "./test-todo-admission.mjs";
-import { testContactIntake } from "./test-contact-intake.mjs";
-import { testLegacyAlias } from "./test-legacy-alias.mjs";
 import { testHandlerProbe, testMissingRoutingData } from "./test-handler-probe.mjs";
 import { projectMetadata } from "./project-metadata.mjs";
-
+import { sample, assertDocument, testApplication } from "./test-document.mjs";
 const root = process.cwd();
 const pagesMode = process.env.LEPTOS_TEST_PAGES === "1";
-const { leptos, paths, referenceSite } = await projectMetadata(root);
-const documentPath = process.env.LEPTOS_BOUNDARY_DOCUMENT_PATH ?? (referenceSite ? "/architecture" : "/");
+const project = await projectMetadata(root);
+const { leptos, render, hydration, client } = project;
+const documentPath = process.env.LEPTOS_BOUNDARY_DOCUMENT_PATH ?? "/";
 if (!documentPath.startsWith("/") || documentPath.startsWith("//")) throw new Error("boundary document path must be local");
 
 function assert(condition, message) {
@@ -49,28 +46,15 @@ async function runAssertions(origin) {
     documentResponse.headers.get("content-type")?.includes("text/html"),
     "document did not return HTML",
   );
-  assert(
-    /<h1(?:\s[^>]*)?>[\s\S]*?[^\s<>][\s\S]*?<\/h1>/.test(documentHtml),
-    "document lacks a useful server-rendered heading",
-  );
-  assert(
-    /<main(?:\s[^>]*)?>/.test(documentHtml),
-    "document lacks the server-rendered main landmark",
-  );
-  assert(
-    documentResponse.headers.get("cache-control") === "no-store",
-    "dynamic HTML is not marked no-store",
-  );
-  assert(
-    documentResponse.headers.has("set-cookie"),
-    "dynamic HTML did not establish the scoped session cookie",
-  );
-  const localCookie = documentResponse.headers.get("set-cookie").split(";")[0];
+  assertDocument(documentResponse, documentHtml, project);
+  const setCookie = documentResponse.headers.get("set-cookie") || "";
+  for (const part of ["HttpOnly", "Path=/", "SameSite=Lax"]) assert(setCookie.includes(part), "Missing cookie attribute " + part);
+  const localCookie = setCookie.split(";")[0];
   assert(localCookie.startsWith("leptos_cf_session="), "local HTTP must keep its development cookie");
   const secureDocument = await fetchBoundary(`${origin}${documentPath}`, {
     headers: { "x-forwarded-proto": "https" },
   });
-  await secureDocument.text();
+  await secureDocument.arrayBuffer();
   const secureSetCookie = secureDocument.headers.get("set-cookie") ?? "";
   assert(secureSetCookie.startsWith("__Host-leptos_cf_session="), "HTTPS must issue a host-prefixed session cookie");
   assert(secureSetCookie.includes("; Secure") && !secureSetCookie.includes("Domain="), "HTTPS cookie must be host-bound");
@@ -78,25 +62,17 @@ async function runAssertions(origin) {
   const legacyOnSecure = await fetchBoundary(`${origin}${documentPath}`, {
     headers: { "x-forwarded-proto": "https", cookie: localCookie },
   });
-  await legacyOnSecure.text();
+  await legacyOnSecure.arrayBuffer();
   assert(legacyOnSecure.headers.get("set-cookie")?.startsWith("__Host-leptos_cf_session="), "HTTPS must reject legacy cookies");
   const reusedSecure = await fetchBoundary(`${origin}${documentPath}`, {
     headers: { "x-forwarded-proto": "https", cookie: secureCookie },
   });
-  await reusedSecure.text();
+  await reusedSecure.arrayBuffer();
   assert(!reusedSecure.headers.has("set-cookie"), "HTTPS must reuse its host-prefixed cookie");
-  assert(documentResponse.headers.get("x-frame-options") === "DENY", "dynamic HTML is missing anti-framing protection");
-
-  const csp = documentResponse.headers.get("content-security-policy") ?? "";
-  const nonce = csp.match(/'nonce-([^']+)'/)?.[1];
-  assert(nonce, "dynamic HTML CSP is missing a script nonce");
-  assert(
-    documentHtml.includes(`nonce="${nonce}"`),
-    "hydration script nonce does not match the response CSP",
-  );
-
-  const wasmPreload = documentHtml.match(/<link\b[^>]*rel="preload"[^>]*>/g)?.find((tag) => tag.includes('as="fetch"'));
-  assert(wasmPreload?.includes('crossorigin="anonymous"'), "WASM preload must match the anonymous CORS/default fetch credentials mode");
+  const again = await fetchBoundary(origin + documentPath, { headers: { cookie: localCookie } });
+  assert(!again.headers.has("set-cookie"), "valid sessions must not rotate on navigation");
+  await again.arrayBuffer();
+  if (client) assert(again.headers.get("content-security-policy") !== documentResponse.headers.get("content-security-policy"), "reused CSP nonce");
 
   const manifestResponse = await fetchBoundary(`${origin}/asset-manifest.json`);
   assert(manifestResponse.status === 200, `asset manifest returned ${manifestResponse.status}`);
@@ -105,16 +81,19 @@ async function runAssertions(origin) {
     "asset manifest is not marked no-store",
   );
   const manifest = await manifestResponse.json();
-  assert(
-    typeof manifest.js === "string" && new RegExp(`^/pkg/${leptos["output-name"]}\\.[a-f0-9]{16}\\.js$`).test(manifest.js),
-    `asset manifest contains an invalid JS path: ${manifest.js}`,
-  );
-
-  const assetResponse = await fetchBoundary(`${origin}${manifest.js}`);
-  assert(assetResponse.status === 200, `hashed client JS returned ${assetResponse.status}`);
+  assert(manifest.render === render, "asset mode differs from requested build");
+  assert(manifest.hydration === hydration, "asset hydration differs from requested build");
+  const kind = client ? "js" : "css";
+  const asset = manifest[kind];
+  assert(new RegExp("^/pkg/" + leptos["output-name"] + "[.][a-f0-9]{16}[.]" + kind + "$").test(asset), "invalid public asset");
+  if (!client) assert(!manifest.js && !manifest.wasm, "script-free manifest contains a client");
+  else assert(documentHtml.includes(manifest.js) && documentHtml.includes(manifest.wasm), "shell and manifest disagree");
+  assert(documentHtml.includes(manifest.css), "shell and CSS manifest disagree");
+  const assetResponse = await fetchBoundary(`${origin}${asset}`);
+  assert(assetResponse.status === 200, `fingerprinted asset returned ${assetResponse.status}`);
   assert(
     assetResponse.headers.get("cache-control")?.includes("immutable"),
-    "hashed client JS is not immutable",
+    "fingerprinted asset is not immutable",
   );
   assert(!assetResponse.headers.has("set-cookie"), "static asset unexpectedly ran session setup");
   assert(
@@ -122,12 +101,12 @@ async function runAssertions(origin) {
     "static asset unexpectedly received the dynamic SSR header set",
   );
   const assetTag = assetResponse.headers.get("etag");
-  assert(assetTag, "hashed client JS has no validator");
-  const revalidated = await fetchBoundary(`${origin}${manifest.js}`, { headers: { "if-none-match": assetTag } });
+  assert(assetTag, "fingerprinted asset has no validator");
+  const revalidated = await fetchBoundary(`${origin}${asset}`, { headers: { "if-none-match": assetTag } });
   assert(revalidated.status === 304, `conditional asset request returned ${revalidated.status}`);
   assert(!revalidated.headers.has("content-security-policy") && !revalidated.headers.has("set-cookie"), "revalidated asset left the static lane");
 
-  const missingAsset = await fetchBoundary(`${origin}${manifest.js.replace(/\.[a-f0-9]{16}\.js$/, ".0000000000000000.js")}`);
+  const missingAsset = await fetchBoundary(`${origin}${asset.replace(/[.][a-f0-9]{16}[.]/, ".0000000000000000.")}`);
   assert(missingAsset.status === 404, `missing hashed asset returned ${missingAsset.status}`);
   assert(
     !missingAsset.headers.has("set-cookie") && !missingAsset.headers.has("content-security-policy"),
@@ -154,34 +133,6 @@ async function runAssertions(origin) {
     }
   }
 
-  if (referenceSite) {
-    assert(documentHtml.includes("SSR + hydration") && documentHtml.includes("Cloudflare Pages"), "reference architecture page lost its decision content");
-    assert(missingHtml.includes("This route is outside the field guide."), "reference recovery page lost its content");
-  }
-
-  const realtimeResponse = await fetchBoundary(`${origin}/realtime/socket`);
-  const realtimeBody = await realtimeResponse.text();
-  assert(realtimeResponse.status === 426, `non-upgrade realtime request returned ${realtimeResponse.status}`);
-  assert(!realtimeResponse.headers.has("set-cookie"), "realtime capability route unexpectedly ran session setup");
-  assert(
-    realtimeBody === "WebSocket upgrade required.",
-    "realtime capability route did not return the expected upgrade-required response",
-  );
-  const socketOrigin = origin.replace(/^http/, "ws");
-  const socket = new WebSocket(`${socketOrigin}/realtime/socket`);
-  const message = await new Promise((resolveMessage, rejectMessage) => {
-    const timer = setTimeout(() => rejectMessage(new Error("WebSocket capability timed out")), 5_000);
-    socket.onmessage = (event) => { clearTimeout(timer); resolveMessage(event.data); };
-    socket.onerror = () => { clearTimeout(timer); rejectMessage(new Error("WebSocket capability upgrade failed")); };
-  });
-  const ready = JSON.parse(String(message));
-  assert(ready.type === "ready" && ready.route === "/realtime/socket", "WebSocket capability sent an unexpected message");
-  assert(ready.transport === "websocket" && ready.note?.startsWith("Template endpoint only. Use Durable Objects"), "WebSocket capability lost its template-only notice");
-  const closed = await new Promise((resolveClose, rejectClose) => {
-    const timer = setTimeout(() => rejectClose(new Error("WebSocket capability did not close")), 5_000);
-    socket.onclose = (event) => { clearTimeout(timer); resolveClose(event); };
-  });
-  assert(closed.code === 1000, `WebSocket capability closed with ${closed.code}`);
   const upgradeStatus = (await rawHead(origin, "GET /__unknown_websocket__ HTTP/1.1", ["Upgrade: websocket", "Connection: Upgrade", "Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==", "Sec-WebSocket-Version: 13"])).split("\r\n")[0];
   assert(/^HTTP\/1\.1 404\b/.test(upgradeStatus), `unknown WebSocket route returned ${upgradeStatus}`);
 
@@ -205,19 +156,14 @@ async function runAssertions(origin) {
 
 async function main() {
   if (!pagesMode) {
-    await testHandlerProbe(root, documentPath, { site: paths.site, referenceSite });
+    await testHandlerProbe(root, documentPath, { sample });
     await testMissingRoutingData(root);
   }
-  await withLocalPreview({ root, pages: pagesMode, migrate: referenceSite, readyPath: documentPath }, async (origin, store) => {
+  await withLocalPreview({ root, pages: pagesMode, migrate: true, readyPath: documentPath }, async (origin, store) => {
     await runAssertions(origin);
-    await testBodyLimit(origin, { referenceSite });
-    if (referenceSite) await testLegacyAlias(origin, { site: paths.site, outputName: leptos["output-name"] });
-    if (referenceSite) {
-      await testResourceExplorer(origin);
-      await testContactIntake(origin, store);
-      await testTodoAdmission(origin, store);
-    }
-    console.log(`[test-worker-boundaries] ${pagesMode ? "Pages" : "Workers"}: rendering, assets, guards and WebSocket boundaries passed; ${referenceSite ? "reference D1 workflows passed" : "sample-domain checks excluded by the adopter profile"}`);
+    await testBodyLimit(origin, { sample });
+    await testApplication(origin, store);
+    console.log(`[boundaries] ${pagesMode ? "Pages" : "Workers"} ${render}/${hydration} documents, assets, API and D1 checks passed`);
   });
 }
 

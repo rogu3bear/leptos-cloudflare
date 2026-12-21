@@ -1,6 +1,6 @@
 module.exports = {
   testDir: __dirname,
-  testMatch: process.env.LEPTOS_BROWSER_REFERENCE === '1' ? '*.spec.cjs' : 'runtime.spec.cjs',
+  testMatch: '*.spec.cjs',
   outputDir: process.env.LEPTOS_BROWSER_RESULTS,
   timeout: 30_000,
   workers: 1,

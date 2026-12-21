@@ -1,11 +1,10 @@
 #!/usr/bin/env bun
 
 // Package an already verified edge build without changing the Workers output.
-import { constants } from "node:fs";
-import { hydrationAliases } from "./hydration-routes.mjs";
+import { checkPublic } from "./site.mjs";
 import { workerEntry } from "./worker-entry.mjs";
 import { projectMetadata } from "./project-metadata.mjs";
-import { access, cp, mkdir, readdir, realpath, writeFile } from "node:fs/promises";
+import { cp, lstat, mkdir, readFile, readdir, realpath, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { basename, dirname, join, relative, resolve, sep } from "node:path";
 
@@ -74,18 +73,29 @@ async function collectAssets(directory, prefix = "") {
   }
 }
 await collectAssets(site);
+await checkPublic(site, project.render, true);
+const manifest = JSON.parse(await readFile(project.paths.manifest, "utf8"));
+if (manifest.render !== project.render || manifest.hydration !== project.hydration) {
+  throw new Error("Render or hydration settings changed. Rebuild the Worker and site before packaging.");
+}
 const protectedShim = workerEntry({
   serverModule: "./functions/index.js",
   assetPrefix: project.assetPrefix,
   assetPaths: assets.sort(),
   blockServerModules: true,
-  aliases: await hydrationAliases(site, project.leptos["output-name"]),
+  aliases: project.aliases,
 });
-await Promise.all([access("build/index.js", constants.R_OK), access("build/index_bg.wasm", constants.R_OK)]);
+for (const file of ["build/index.js", "build/index_bg.wasm"]) {
+  if (!(await lstat(file)).isFile() || await realpath(file) !== join(root, file)) {
+    throw new Error("Expected a regular Worker module: " + file);
+  }
+}
 await mkdir(destination, { recursive: true });
 if (await realpath(destination) !== actualDestination) throw new Error("Pages output path changed during preparation");
 if ((await readdir(destination)).length) throw new Error("Pages output directory must be empty");
-await cp(site, destination, { recursive: true, errorOnExist: true, force: false });
+for (const child of await readdir(site)) {
+  await cp(join(site, child), join(destination, child), { recursive: true, errorOnExist: true, force: false });
+}
 // Wrangler excludes the root functions directory from the static upload map.
 // Advanced mode still bundles imports from it into the Worker module graph.
 const workerDir = join(destination, "functions");

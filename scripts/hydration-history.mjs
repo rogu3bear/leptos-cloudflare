@@ -88,6 +88,10 @@ export async function capturePrevious(site, history, name, explicitHistory) {
   let manifest;
   try { manifest = JSON.parse(await regular(join(site, "asset-manifest.json"))); }
   catch (error) { if (error.code === "ENOENT") return; throw error; }
+  if (manifest.render === "no-js" || (manifest.render === "ssr" && manifest.hydration === "none")) {
+    assert(!manifest.js && !manifest.wasm, "Unexpected client in previous manifest");
+    return;
+  }
   if (!manifest.js.startsWith(`/pkg/${name}.`)) return;
   try { await saveBundle(site, history, name); }
   catch (error) {
@@ -111,9 +115,19 @@ if (import.meta.main) {
   const [mode, site, ...extra] = process.argv.slice(2);
   assert(!extra.length && ((mode === "capture" && site) || (["check-baseline", "capture-previous", "publish-assets"].includes(mode) && !site)),
     "Usage: hydration-history.mjs capture <trusted-site> | check-baseline | capture-previous | publish-assets");
-  if (mode === "check-baseline" || (process.env.LEPTOS_RELEASE_BASELINE && mode !== "capture")) {
+  if (!project.client && mode !== "capture") {
+    const baseline = process.env.LEPTOS_RELEASE_BASELINE;
+    if (baseline && !["first-release", "no-client", "no-js"].includes(baseline)) {
+      throw new Error("Removing a live Leptos client requires a separate compatibility cutover");
+    }
+    if (mode === "check-baseline" && !baseline) {
+      throw new Error("Set LEPTOS_RELEASE_BASELINE to first-release or no-client");
+    }
+    if (mode === "capture-previous") await capturePrevious(project.paths.site, history, name, Boolean(base));
+  } else if (mode === "check-baseline" || (process.env.LEPTOS_RELEASE_BASELINE && mode !== "capture")) {
     await requireBaseline(history, name, process.env.LEPTOS_RELEASE_BASELINE);
   }
+  if (!project.client && mode !== "capture") process.exit(0);
   if (mode === "capture") console.log(await saveBundle(resolve(site), history, name));
   else if (mode === "capture-previous") await capturePrevious(project.paths.site, history, name, Boolean(base));
   else if (mode === "publish-assets") {

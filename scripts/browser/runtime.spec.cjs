@@ -1,16 +1,46 @@
 const { test, expect } = require('@playwright/test');
 
-test('SSR shell completes browser hydration', async ({ page }) => {
+const mode = process.env.LEPTOS_BROWSER_MODE;
+const mark = process.env.LEPTOS_BROWSER_MARK;
+const origin = process.env.LEPTOS_BROWSER_ORIGIN;
+const path = process.env.LEPTOS_BROWSER_PATH;
+const checkApplication = require('./application-check.cjs');
+
+test('document and selected client agree', async ({ page }) => {
   const errors = [];
+  const client = [];
   page.on('pageerror', error => errors.push(error.message));
-  const response = await page.goto(process.env.LEPTOS_BROWSER_ORIGIN + process.env.LEPTOS_BROWSER_PATH);
+  page.on('request', req => {
+    if (/\.(?:[cm]?js|wasm)$/.test(new URL(req.url()).pathname)) client.push(req.url());
+  });
+  const response = await page.goto(origin + path);
   expect(response.status()).toBe(200);
-  await expect(page.locator('main')).toBeVisible();
-  await page.waitForFunction(() => performance.getEntriesByName('leptos:hydrated', 'mark').length > 0);
+  await expect(page.locator('main')).toHaveCount(1);
+  await expect(page.locator('main h1').first()).toBeVisible();
+  if (mark) {
+    await page.waitForFunction(name => performance.getEntriesByName(name, 'mark').length === 1, mark);
+    expect(client.some(url => url.endsWith('.wasm'))).toBe(true);
+  } else {
+    expect(client.filter(url => new URL(url).pathname.startsWith('/pkg/'))).toEqual([]);
+    if (mode === 'no-js') {
+      expect(client).toEqual([]);
+      await expect(page.locator('script')).toHaveCount(0);
+    }
+  }
+  await checkApplication({ page, interactive: Boolean(mark) });
   expect(errors).toEqual([]);
 });
 
-test('hydrated application server-function mutation persists', require('./application-check.cjs'));
+if (mode !== 'csr') {
+  test.describe('scripts disabled', () => {
+    test.use({ javaScriptEnabled: false });
+    test('navigation and native forms', async ({ page }) => {
+      await page.goto(origin + path);
+      await expect(page.locator('main h1').first()).toBeVisible();
+      await checkApplication({ page, interactive: false });
+    });
+  });
+}
 
 if (process.env.LEPTOS_TRANSITION_DOCUMENT) {
   test('outgoing document hydrates and writes against the active release', async ({ page }) => {
@@ -23,7 +53,8 @@ if (process.env.LEPTOS_TRANSITION_DOCUMENT) {
       served = true;
       await route.fulfill({ status: 200, headers: document.headers, body: document.body });
     });
-    await require('./application-check.cjs')({ page });
+    await page.goto(origin + document.path);
+    await checkApplication({ page });
     expect(served).toBe(true);
   });
 }

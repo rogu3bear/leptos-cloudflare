@@ -31,29 +31,12 @@ enum MethodFamily {
 #[serde(rename_all = "snake_case")]
 enum RouteFamily {
     Home,
-    Start,
-    Architecture,
-    Patterns,
-    ResourceExplorer,
-    ResourceDetail,
-    Lab,
-    LabDetail,
-    About,
-    Contact,
-    NotFound,
+    Other,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "snake_case")]
 enum ServerFunction {
-    ListTodos,
-    SearchTodos,
-    UpdateTodo,
-    CreateTodo,
-    ToggleTodo,
-    DeleteTodo,
-    GetTodo,
-    SubmitContact,
     Unknown,
 }
 
@@ -71,7 +54,7 @@ struct CompletionEvent {
 }
 
 /// One low-cardinality completion observation for the request that reaches
-/// Leptos. Static assets, the template WebSocket lane and denied private
+/// Leptos. Static assets, unsupported upgrades and denied private
 /// modules are answered by the Worker entry before this boundary and therefore
 /// never enter this contract.
 pub struct RequestObservation {
@@ -151,7 +134,7 @@ fn classify_request(path: &str) -> (RequestBoundary, Option<RouteFamily>, Option
         return (
             RequestBoundary::ServerFunction,
             None,
-            Some(classify_server_function(path)),
+            Some(ServerFunction::Unknown),
         );
     }
 
@@ -159,56 +142,11 @@ fn classify_request(path: &str) -> (RequestBoundary, Option<RouteFamily>, Option
 }
 
 fn classify_route(path: &str) -> RouteFamily {
-    let normalized = path
-        .strip_suffix('/')
-        .filter(|without_trailing_slash| !without_trailing_slash.is_empty())
-        .unwrap_or(path);
-    match normalized {
-        "/" => RouteFamily::Home,
-        "/start" => RouteFamily::Start,
-        "/architecture" => RouteFamily::Architecture,
-        "/patterns" => RouteFamily::Patterns,
-        "/patterns/resource-explorer" => RouteFamily::ResourceExplorer,
-        _ if has_single_path_parameter(normalized, "/patterns/resource-explorer/") => {
-            RouteFamily::ResourceDetail
-        }
-        "/lab" => RouteFamily::Lab,
-        "/about" => RouteFamily::About,
-        "/contact" => RouteFamily::Contact,
-        _ if has_single_path_parameter(normalized, "/lab/")
-            || has_single_path_parameter(normalized, "/todo/") =>
-        {
-            RouteFamily::LabDetail
-        }
-        _ => RouteFamily::NotFound,
+    if path == "/" {
+        RouteFamily::Home
+    } else {
+        RouteFamily::Other
     }
-}
-
-fn classify_server_function(path: &str) -> ServerFunction {
-    let path = path.strip_suffix('/').unwrap_or(path);
-    // Leptos appends its generated decimal u64 hash to these known function
-    // names. Normalize only that suffix; arbitrary paths remain a closed Unknown.
-    let name = path.trim_end_matches(|character: char| character.is_ascii_digit());
-    let suffix = &path[name.len()..];
-    if !suffix.is_empty() && (suffix.len() > 20 || suffix.parse::<u64>().is_err()) {
-        return ServerFunction::Unknown;
-    }
-    match name {
-        "/api/list_todos" => ServerFunction::ListTodos,
-        "/api/search_todos" => ServerFunction::SearchTodos,
-        "/api/update_todo" => ServerFunction::UpdateTodo,
-        "/api/create_todo" => ServerFunction::CreateTodo,
-        "/api/toggle_todo" => ServerFunction::ToggleTodo,
-        "/api/delete_todo" => ServerFunction::DeleteTodo,
-        "/api/get_todo" => ServerFunction::GetTodo,
-        "/api/submit_contact" => ServerFunction::SubmitContact,
-        _ => ServerFunction::Unknown,
-    }
-}
-
-fn has_single_path_parameter(path: &str, prefix: &str) -> bool {
-    path.strip_prefix(prefix)
-        .is_some_and(|parameter| !parameter.is_empty() && !parameter.contains('/'))
 }
 
 fn classify_method(method: &str) -> MethodFamily {
@@ -253,54 +191,13 @@ mod tests {
     #[test]
     fn route_and_server_function_dimensions_are_closed() {
         assert_eq!(
-            event_for("/lab/private-id", "GET", Some(200))["route_family"],
-            "lab_detail"
-        );
-        assert_eq!(
-            event_for("/api/create_todo", "POST", Some(200))["server_function"],
-            "create_todo"
+            event_for("/private-value", "GET", Some(200))["route_family"],
+            "other"
         );
         assert_eq!(
             event_for("/api/private-value", "DELETE", Some(405))["server_function"],
             "unknown"
         );
-        assert_eq!(
-            event_for("/private-value", "GET", Some(404))["route_family"],
-            "not_found"
-        );
-    }
-
-    #[test]
-    fn generated_function_hashes_preserve_closed_names() {
-        // Observed in the built Worker/browser server-function URLs.
-        for name in [
-            "list_todos",
-            "search_todos",
-            "update_todo",
-            "create_todo",
-            "toggle_todo",
-            "delete_todo",
-            "get_todo",
-            "submit_contact",
-        ] {
-            let path = format!("/api/{name}13596420688598566242");
-            let event = event_for(&path, "POST", Some(200));
-            assert_eq!(event["server_function"], name);
-            assert!(!event.to_string().contains("13596420688598566242"));
-        }
-        for path in [
-            "/api/delete_todo/123",
-            "/api/delete_todo-private123",
-            "/api/delete_todo123?secret=value",
-            "/api/delete_todo１２３",
-            "/api/delete_todo18446744073709551616",
-            "/api/private123",
-        ] {
-            assert_eq!(
-                event_for(path, "POST", Some(400))["server_function"],
-                "unknown"
-            );
-        }
     }
 
     #[test]

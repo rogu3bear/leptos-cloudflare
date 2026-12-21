@@ -10,7 +10,7 @@ fn workers() -> EdgeManifest {
 
 fn pages() -> EdgeManifest {
     manifest(
-        r#"{"assetPrefix":"/pkg/","assetPaths":["/logo.svg","/api/save","/realtime/socket","/my logo.svg"],"aliases":{},"blockServerModules":true}"#,
+        r#"{"assetPrefix":"/pkg/","assetPaths":["/logo.svg","/api/save","/my logo.svg"],"aliases":{},"blockServerModules":true}"#,
     )
 }
 
@@ -38,15 +38,7 @@ fn assets_leave_before_the_application() {
     assert_eq!(get("/pkg/", &workers), Route::Asset);
     // Spelled out here on purpose: removing an identity file from the routing
     // list must fail a test, not silently send that file to the application.
-    let identity_files = [
-        "/asset-manifest.json",
-        "/app-icon.svg",
-        "/app-icon-192.png",
-        "/app-icon-512.png",
-        "/apple-touch-icon.png",
-        "/favicon.svg",
-        "/site.webmanifest",
-    ];
+    let identity_files = ["/asset-manifest.json", "/favicon.svg"];
     assert_eq!(STATIC_ASSET_PATHS, identity_files);
     for path in identity_files {
         assert_eq!(get(path, &workers), Route::Asset, "{path}");
@@ -76,27 +68,11 @@ fn only_server_function_bodies_are_isolated() {
 }
 
 #[test]
-fn the_socket_lane_is_one_exact_path() {
+fn upgrades_are_closed_by_default() {
     let workers = workers();
-    assert_eq!(get("/realtime/socket", &workers), Route::UpgradeRequired);
-    assert_eq!(
-        decide("/realtime/socket", true, false, &workers),
-        Route::RealtimeSocket
-    );
-    for path in [
-        "/wrong",
-        "/realtime/socket/",
-        "/realtime",
-        "/pkg/app.js",
-        "/api/save",
-    ] {
-        assert_eq!(
-            decide(path, true, false, &workers),
-            Route::UnknownSocket,
-            "{path}"
-        );
+    for path in ["/", "/realtime/socket", "/api/save", "/pkg/app.js"] {
+        assert_eq!(decide(path, true, false, &workers), Route::UnknownSocket);
     }
-    assert_eq!(get("/realtime/socket/", &workers), application(false));
 }
 
 #[test]
@@ -116,7 +92,6 @@ fn pages_serves_only_inventoried_assets_outside_application_paths() {
     assert_eq!(get("/my%20logo.svg", &pages), Route::Asset);
     assert_eq!(get("/missing.svg", &pages), application(false));
     assert_eq!(get("/api/save", &pages), application(false));
-    assert_eq!(get("/realtime/socket", &pages), Route::UpgradeRequired);
     assert_eq!(get("/pkg/app.js", &pages), Route::Asset);
     // The inventory is a Pages concern; Workers ignores an identical path.
     assert_eq!(get("/logo.svg", &workers()), application(false));

@@ -29,6 +29,11 @@ pub(super) fn apply_response_headers(
         HeaderValue::from_static("DENY"),
     );
 
+    headers.insert(
+        HeaderName::from_static("permissions-policy"),
+        HeaderValue::from_static("camera=(), microphone=(), geolocation=()"),
+    );
+
     if request_identity.set_cookie {
         headers.append(SET_COOKIE, session_cookie_header_value(request_identity)?);
     }
@@ -39,9 +44,16 @@ pub(super) fn apply_response_headers(
 pub(super) fn content_security_policy(
     nonce: &leptos::nonce::Nonce,
 ) -> worker::Result<axum::http::header::HeaderValue> {
-    let script_sources = format!("'self' 'nonce-{nonce}' 'wasm-unsafe-eval'");
+    let script_sources = if cfg!(feature = "no-js") {
+        "'none'".to_owned()
+    } else if cfg!(any(feature = "ssr-hydrate", feature = "csr-shell")) {
+        format!("'self' 'nonce-{nonce}' 'wasm-unsafe-eval'")
+    } else {
+        // SSR without a Leptos client can use app-authored external scripts.
+        "'self'".to_owned()
+    };
     let value = format!(
-        "default-src 'self'; base-uri 'none'; object-src 'none'; frame-ancestors 'none'; form-action 'self'; img-src 'self' data:; connect-src 'self' ws: wss:; style-src 'self' 'unsafe-inline'; script-src {script_sources};"
+        "default-src 'self'; base-uri 'none'; object-src 'none'; frame-ancestors 'none'; form-action 'self'; img-src 'self' data:; connect-src 'self'; style-src 'self'; script-src {script_sources};"
     );
     axum::http::header::HeaderValue::from_str(&value)
         .map_err(|error| worker::Error::RustError(error.to_string()))

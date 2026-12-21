@@ -1,15 +1,13 @@
 import { strict as assert } from "node:assert";
-import { activeServerFunctions } from "./hydration-routes.mjs";
 import { fetchBoundary, withLocalPreview } from "./local-preview.mjs";
 import { EDGE_MANIFEST_GLOBAL } from "./worker-entry.mjs";
 
 const PROBE_PATH = "/__span_probe__";
-const RETIRED_PATH = "/api/create_todo1";
+const RETIRED_PATH = "/api/retired_task";
 
 // Test-only entry. Record the SDK's calls while delegating to real runtime
 // spans, including their lifetime and async context propagation.
-// `?head=<path>` returns the handler's own status and headers, which the local
-// HTTP proxy would otherwise filter (it drops `Upgrade` from a 426). `aliases`
+// The fixture's alias map
 // extends the routing data before the first request reads it, so a retired
 // server-function URL is exercised even when no retained client needs one.
 function probeEntry(buildEntry, aliases) {
@@ -45,10 +43,6 @@ export default class extends Worker {
   async fetch(request) {
     const url = new URL(request.url);
     if (url.pathname !== ${JSON.stringify(PROBE_PATH)}) return super.fetch(request);
-    if (url.searchParams.has("head")) {
-      const response = await super.fetch(new Request(new URL(url.searchParams.get("head"), url)));
-      return Response.json({ status: response.status, headers: Object.fromEntries(response.headers) });
-    }
     if (url.searchParams.has("tracing")) enabled = url.searchParams.get("tracing") === "on";
     return Response.json(spans.splice(0));
   }
@@ -82,12 +76,10 @@ const span = (boundary) => ({
   attributes: { "app.telemetry.schema_version": 1, "app.boundary": boundary },
 });
 
-export async function testHandlerProbe(root, documentPath, { site, referenceSite = false } = {}) {
-  // The sample domain owns `create_todo`; an adopted application has no such function to reach.
-  const active = referenceSite ? (await activeServerFunctions(site)).get("create_todo") : null;
-  assert.ok(!referenceSite || active, "the active client must publish its create_todo endpoint");
+export async function testHandlerProbe(root, documentPath, { sample }) {
+  const active = sample ? "/api/save_task" : null;
   const aliases = active ? { [RETIRED_PATH]: active } : {};
-  await withLocalPreview({ root, readyPath: documentPath, migrate: referenceSite, wrapEntry: (entry) => probeEntry(entry, aliases) }, async (origin) => {
+  await withLocalPreview({ root, readyPath: documentPath, migrate: sample, wrapEntry: (entry) => probeEntry(entry, aliases) }, async (origin) => {
     const drain = async (query = "") => (await fetchBoundary(`${origin}${PROBE_PATH}${query}`)).json();
     const observe = async (label, path, init, status, expected) => {
       const response = await fetchBoundary(`${origin}${path}`, init);
@@ -101,14 +93,6 @@ export async function testHandlerProbe(root, documentPath, { site, referenceSite
     await observe("unknown document", "/__span_probe_missing__", undefined, 404, [span("ssr")]);
     await observe("server function", "/api/__span_probe__", { method: "DELETE" }, 405, [span("server_function")]);
     await observe("missing asset", "/pkg/__span_probe__.js", undefined, 404, []);
-    await observe("realtime without upgrade", "/realtime/socket", undefined, 426, []);
-
-    const upgradeRequired = await drain("?head=/realtime/socket");
-    assert.equal(upgradeRequired.status, 426);
-    assert.equal(upgradeRequired.headers.upgrade, "websocket", "upgrade-required response must name the protocol");
-    assert.deepEqual(Object.keys(upgradeRequired.headers).filter((name) => name === "set-cookie" || name === "content-security-policy"), []);
-    assert.deepEqual(await drain(), [], "the socket lane must stay outside the span contract");
-
     if (active) {
       const page = await fetchBoundary(`${origin}${documentPath}`);
       await page.arrayBuffer();
@@ -122,7 +106,6 @@ export async function testHandlerProbe(root, documentPath, { site, referenceSite
       });
       const text = await retired.text();
       assert.equal(retired.status, 200, `retired server-function URL returned ${retired.status}: ${text.slice(0, 500)}`);
-      assert.equal(JSON.parse(text).title, "Retired client");
       assert.deepEqual(await drain(), [span("server_function")], "a retired URL stays inside the server-function boundary");
     }
 
@@ -131,5 +114,5 @@ export async function testHandlerProbe(root, documentPath, { site, referenceSite
     await observe("server function without tracing", "/api/__span_probe__", { method: "DELETE" }, 405, []);
     await drain("?tracing=on");
   });
-  console.log("[handler-probe] closed ssr/server_function spans on the built handler, none for assets or the socket lane, the 426 protocol offer, retired server-function URLs and the no-tracing fallback passed");
+  console.log("[handler-probe] closed ssr/server_function spans on the built handler, none for assets, retired server-function URLs and the no-tracing fallback passed");
 }

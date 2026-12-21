@@ -5,7 +5,7 @@ const tokenNames = ['DISK_GUARD_RESERVATION', 'DISK_GUARD_CUSTODY'];
 const candidates = tokenNames.flatMap((name) => {
   if (!process.env[name]) return [];
   const value = JSON.parse(process.env[name]);
-  if (!Number.isSafeInteger(value.fd) || value.fd < 3) throw new Error('Invalid Guard descriptor candidate');
+  if (!Number.isSafeInteger(value.fd) || value.fd < 3 || value.fd > 65535) throw new Error('Invalid Guard descriptor candidate');
   return [value.fd];
 });
 if (candidates.length) {

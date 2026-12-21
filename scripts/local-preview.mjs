@@ -66,7 +66,7 @@ export async function withLocalPreview({ root = process.cwd(), pages = false, mi
   assert(!wrapEntry || !pages, "a wrapped test entry requires Workers mode");
   const pagesMode = pages;
   const documentPath = readyPath;
-  const { paths } = await projectMetadata(root);
+  const { paths } = await projectMetadata(root, { captureOutgoing });
   const workerEntrypoint = resolve(root, "build/_worker.js");
   const assetDirectory = paths.site;
   const assetManifestPath = paths.manifest;
