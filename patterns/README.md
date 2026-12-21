@@ -72,6 +72,7 @@ This keeps the second layer honest: pattern examples and docs can build on the c
 - [Shared Layout Composition](./shared-layout/) — Practical persistent UI layout that works cleanly with SSR/hydration.
 - [Extension application shell](./extension-app-shell/) — Add a protected operations page, with authorization on both the initial render and direct server calls.
 - [Rust domain logic in Workers](./rust-worker-adapter/) — Call Rust directly or share a decision with a TypeScript Worker through a checked WASM interface.
+- [Rust/UI on Workers](./rust-ui/) — Try a form and native dialog in a separate copy, then measure Worker and browser size changes. Experimental.
 
 More patterns (auth, R2 uploads, background work, etc.) are planned.
 
