@@ -6,7 +6,7 @@ Work from a clean, committed checkout. Run `./scripts/bootstrap.sh` after changi
 LEPTOS_RELEASE_BASELINE=first-release ./scripts/verify.sh
 ```
 
-The gate checks source contracts, fingerprints, configuration, Rust formatting and feature builds, RustSec and Bun audits. It builds the selected mode, exercises local Workers, Pages and a private Pages release directory, runs WebKit and ends with a Wrangler dry run. It requires no Cloudflare credentials.
+The gate checks source contracts, fingerprints, configuration, Rust formatting and feature builds, RustSec and Bun audits. It builds the selected mode, exercises local Workers, Pages and a private Pages release directory, runs WebKit and ends with a Wrangler dry run. It requires no Cloudflare credentials. The build wrapper supplies the pinned repo-local Wasm Bindgen CLI to both cargo-leptos and worker-build, without relying on worker-build's download cache.
 
 For a fresh template candidate verify all [five builds](docs/rendering.md) with the sample present. Use a disposable checkout for this first-release matrix.
 

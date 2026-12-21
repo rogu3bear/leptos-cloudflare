@@ -29,6 +29,10 @@ if [ ! -x "$binary" ]; then
     --locked
 fi
 
+# worker-build checks this override before its download cache; PATH alone does
+# not make it reuse the pinned CLI already installed for cargo-leptos.
+export WASM_BINDGEN_BIN="$binary"
+
 if [ $# -eq 0 ] || [[ "${1:-}" == -* ]]; then
   exec "$binary" "$@"
 fi
