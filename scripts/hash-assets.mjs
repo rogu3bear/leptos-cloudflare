@@ -76,6 +76,12 @@ export async function fingerprintSite({ render, hydration, client, leptos, asset
   const { rewrittenJs, jsHash, wasmHash, cssHash, hashedJsName, hashedWasmName, hashedCssName } =
     fingerprintAssets(outputName, jsBuffer, wasmBuffer, cssBuffer);
 
+  // wasm-bindgen emits declarations beside the browser bundle. They are build
+  // metadata, not public assets, and the published pkg directory is allowlisted.
+  for (const declaration of [`${outputName}.d.ts`, `${outputName}_bg.wasm.d.ts`]) {
+    await rm(join(pkgDir, declaration), { force: true });
+  }
+
   for (const extension of ["js", "wasm", "css"]) {
     await removeStaleHashedFiles(pkgDir, outputName, extension);
   }
