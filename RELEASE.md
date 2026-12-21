@@ -62,6 +62,10 @@ Refresh the audit for every release candidate.
 
 ## Runtime Contract
 
+- HTTPS session cookies use the `__Host-` prefix. Upgrading from a release
+  that used `leptos_cf_session` starts a new anonymous session on HTTPS; old
+  D1 rows remain. Decide whether an operator-controlled row continuity
+  migration is needed before releasing to an existing application.
 - `wrangler.toml` points to `build/_worker.js`.
 - The Workers Static Assets router owns exact asset matches before user Worker code. When the Worker is invoked, the workers-rs `fetch` handler (`src/lib.rs`, `src/edge/`) is the first code to run and owns WebSocket, explicit asset-fallback, and SSR routing. `scripts/write-worker-shim.mjs` generates an entry that only re-exports that module and publishes build-generated routing data.
 - `scripts/verify-worker-runtime.mjs` checks that the generated entry is exactly the generator's output for the build, plus the current compatibility date, sampled observability, and Assets binding. Routing is proven by the Rust unit tests in `src/edge/route/tests.rs` and by the local runtime boundary tests.

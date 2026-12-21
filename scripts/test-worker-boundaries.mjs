@@ -65,6 +65,26 @@ async function runAssertions(origin) {
     documentResponse.headers.has("set-cookie"),
     "dynamic HTML did not establish the scoped session cookie",
   );
+  const localCookie = documentResponse.headers.get("set-cookie").split(";")[0];
+  assert(localCookie.startsWith("leptos_cf_session="), "local HTTP must keep its development cookie");
+  const secureDocument = await fetchBoundary(`${origin}${documentPath}`, {
+    headers: { "x-forwarded-proto": "https" },
+  });
+  await secureDocument.text();
+  const secureSetCookie = secureDocument.headers.get("set-cookie") ?? "";
+  assert(secureSetCookie.startsWith("__Host-leptos_cf_session="), "HTTPS must issue a host-prefixed session cookie");
+  assert(secureSetCookie.includes("; Secure") && !secureSetCookie.includes("Domain="), "HTTPS cookie must be host-bound");
+  const secureCookie = secureSetCookie.split(";")[0];
+  const legacyOnSecure = await fetchBoundary(`${origin}${documentPath}`, {
+    headers: { "x-forwarded-proto": "https", cookie: localCookie },
+  });
+  await legacyOnSecure.text();
+  assert(legacyOnSecure.headers.get("set-cookie")?.startsWith("__Host-leptos_cf_session="), "HTTPS must reject legacy cookies");
+  const reusedSecure = await fetchBoundary(`${origin}${documentPath}`, {
+    headers: { "x-forwarded-proto": "https", cookie: secureCookie },
+  });
+  await reusedSecure.text();
+  assert(!reusedSecure.headers.has("set-cookie"), "HTTPS must reuse its host-prefixed cookie");
   assert(documentResponse.headers.get("x-frame-options") === "DENY", "dynamic HTML is missing anti-framing protection");
 
   const csp = documentResponse.headers.get("content-security-policy") ?? "";

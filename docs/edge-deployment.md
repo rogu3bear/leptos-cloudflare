@@ -174,6 +174,12 @@ D1 is Cloudflare's serverless SQLite database. It runs SQLite — the same engin
 
 The default `DB` binding sends reads and writes to the primary. The anonymous
 browser cookie scopes rows in SQL. It does not select a database replica.
+HTTPS requests use a `__Host-leptos_cf_session` cookie with `Secure`, `HttpOnly`,
+`Path=/`, and no `Domain` so a sibling subdomain cannot set this row owner in
+supporting browsers. Local HTTP development keeps `leptos_cf_session`. An HTTPS
+upgrade from an older release starts a new anonymous session; existing D1 rows
+remain, but the new cookie cannot retrieve them. If those rows must remain
+accessible, plan an operator-controlled continuity migration before release.
 [Read replication](https://developers.cloudflare.com/d1/best-practices/read-replication/)
 requires both database configuration and queries through the D1 Sessions API.
 Carry bookmarks across requests if the application needs sequential consistency.
