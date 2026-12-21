@@ -33,6 +33,11 @@ site itself. Application-specific acceptance belongs to your application.
 
 ## Replace a page and exercise a mutation
 
+For a protected application, start with the
+[extension application shell](../patterns/extension-app-shell/). If a second
+Worker needs the same policy, see [Rust domain logic in Workers](../patterns/rust-worker-adapter/).
+Both guides use the same example and can be adopted separately.
+
 1. Change the copy and layout in `src/components/home_page.rs`, retaining useful
    initial HTML with a heading and a `main` landmark from `AppLayout`. Keep the
    layout inside `Router`. Update title, description, icons, and manifest for
