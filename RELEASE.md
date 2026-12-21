@@ -18,7 +18,7 @@ done
 node template/test-detemplate.mjs --build
 ```
 
-Record both fields from the asset manifest. Verify the live island counter and the native form in WebKit. Pages packaging rejects mismatched settings. Keep the original environment through release preparation. The review workflow targets branch pushes and manual builds. It has read-only repository permissions and no deployment step. Enable repository Actions before relying on it: a push made while Actions is disabled creates no run. Before this workflow reaches the default branch, trigger its first run with a new review-branch push. Confirm actual job conclusions for the exact commit.
+Record both fields from the asset manifest. Verify the live island counter and the native form in WebKit. Pages packaging rejects mismatched settings. Keep the original environment through release preparation. Qualification runs locally in a disposable checkout; retain its logs and confirm every mode on the exact commit.
 
 ## Hydration assets during release switches
 
