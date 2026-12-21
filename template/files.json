@@ -4,7 +4,7 @@
   "template/admission.mjs": "d744332a6ceca9632ae3e2f72e533d1cc9be4a9175e5a639a0121c866d0f5f5d",
   "template/browser.cjs": "83fb07c7111ab893b35871c871266c72934153e91cae79f2b84d6c23f96339bb",
   "template/detemplate.mjs": "bcd3baebd334a524ac560ead60d8306a936d2bd147d4c589e367263535b1006c",
-  "template/test-detemplate.mjs": "913a58a77a924dc556c2c9220876b35f345a55dbe9d461af092230bb211853ad",
+  "template/test-detemplate.mjs": "7c321b0a3b84244816d05c440a4cbe932a7ff908b70f31e32caf068f05da5bd4",
   "scripts/init.sh": "99499c768d0af012b37b3dc1451e23c2a5e76ca951cc5f18b79fa2f966174bee",
   "scripts/init-project.mjs": "7f477709a7120b461fc7ae3f1b173d51cee32f405872198f323cd71ba606bb14",
   "scripts/test-acceptance.mjs": "f2b993c42d40186017a9c17d9e345e3585276dcc85db9c2e48de46142c53ecda"

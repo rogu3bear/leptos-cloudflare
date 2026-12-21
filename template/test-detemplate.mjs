@@ -93,7 +93,10 @@ try {
     commit();
     symlinkSync(resolve("node_modules"), join(dir, "node_modules"), "dir");
     symlinkSync(resolve("var"), join(dir, "var"), "dir");
-    const env = { ...process.env, LEPTOS_RELEASE_BASELINE: "first-release", LEPTOS_HYDRATION_HISTORY: mkdtempSync(join(dir, "history-")) };
+    // Git ignores target/, so saving the client bundle keeps the checkout clean for build provenance.
+    const history = join(dir, "target/hydration-history");
+    mkdirSync(history, { recursive: true });
+    const env = { ...process.env, LEPTOS_RELEASE_BASELINE: "first-release", LEPTOS_HYDRATION_HISTORY: history };
     execFileSync("bash", ["scripts/verify.sh"], { cwd: dir, stdio: "inherit", env });
   }
 } finally {
