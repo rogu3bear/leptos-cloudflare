@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.2.0
 
 - Choose SSR explicitly and select full, islands or no hydration. Keep CSR and strict no-JS builds. The legacy hydrate setting maps to SSR with full hydration. See [rendering and routing](docs/rendering.md).
 - Replace the field guide, task management, contact and WebSocket examples with one removable form. Initialize a project name and render mode together. Preview or apply sample removal from Git.
