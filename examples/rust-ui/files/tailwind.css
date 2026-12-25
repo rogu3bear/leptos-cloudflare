@@ -1,0 +1,31 @@
+@import "tailwindcss";
+/* The template's own rules sit in a layer, so component classes win. */
+@import "./main.css" layer(base);
+
+/* The color names that Rust/UI components use, in the template's palette. */
+@theme inline {
+  --color-background: light-dark(#f8faf9, #14211e);
+  --color-foreground: light-dark(#192623, #edf5f2);
+  --color-card: light-dark(#ffffff, #1b2b27);
+  --color-card-foreground: light-dark(#192623, #edf5f2);
+  --color-primary: light-dark(#006453, #83e6c9);
+  --color-primary-foreground: light-dark(#ffffff, #10201d);
+  --color-secondary: light-dark(#e3ebe8, #283b36);
+  --color-secondary-foreground: light-dark(#192623, #edf5f2);
+  --color-muted: light-dark(#e3ebe8, #283b36);
+  --color-muted-foreground: light-dark(#51625d, #a9bbb5);
+  --color-accent: light-dark(#e3ebe8, #283b36);
+  --color-accent-foreground: light-dark(#192623, #edf5f2);
+  --color-destructive: light-dark(#b3261e, #d9534b);
+  --color-warning: light-dark(#8a5a00, #f0c060);
+  --color-warning-foreground: light-dark(#ffffff, #10201d);
+  --color-success: light-dark(#1b6e3a, #7ad69a);
+  --color-success-foreground: light-dark(#ffffff, #10201d);
+  --color-border: light-dark(#c9d5d1, #3b514b);
+  --color-input: light-dark(#8fa19b, #5b736c);
+  --color-ring: light-dark(#006453, #83e6c9);
+}
+
+@layer base {
+  * { border-color: light-dark(#c9d5d1, #3b514b); }
+}
