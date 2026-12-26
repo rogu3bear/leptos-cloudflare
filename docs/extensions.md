@@ -57,7 +57,7 @@ An operator application must add authentication, and should hold to these rules:
 1. Verify identity on the server for every request, before the Leptos router. With an identity proxy such as Cloudflare Access, verify the token's signature, issuer, audience and expiry. An email header alone is not proof.
 2. If an outer wrapper verifies the token and passes a marker inward, it must delete any incoming copy of that marker first. The Rust side accepts the identity only when the marker and the token are both present.
 3. Fail closed. Answer `401` when identity is missing or invalid and `503` when the authentication configuration is missing or unknown. A local preview mode must be an explicit setting, never the fallback.
-4. Check permission again inside each server function. Hiding a button is not authorization.
+4. Check permission in every loader and server function. The first HTML response and its hydration data already contain the records that a page shows, so check before rendering. Hiding a link or button is not authorization.
 5. State which routes are protected: the operator area only, or everything.
 6. Keep the same-origin check for `POST` after sign-in is added.
 
