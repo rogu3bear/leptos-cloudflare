@@ -133,7 +133,10 @@ Pin the format with golden tests in the crate: exact JSON for one success and fo
 Keep adapters outside `src/`, in `workers/`. One shared file imports the generated module, checks the envelope and converts names. Handlers import that file and nothing generated.
 
 ```ts
-import { authorize_json } from "../../generated/domain-wasm/domain.js";
+import { authorize_json, initSync } from "../../generated/domain-wasm/domain.js";
+import module from "../../generated/domain-wasm/domain_bg.wasm";
+
+initSync({ module });
 
 export interface Decision {
   actor: string;
@@ -193,12 +196,38 @@ Bun runs the TypeScript tools. Cargo and wasm-bindgen build the crate. A full ch
 
 1. `bun install --frozen-lockfile`
 2. `cargo fmt --check`, `cargo clippy --workspace --all-targets -- -D warnings` and `cargo test --workspace`
-3. Build the WebAssembly module from the locked crate, for example with `wasm-pack build --release --target bundler`. Workers import a `.wasm` file as a `WebAssembly.Module`, while other runtimes may return its exports, so test the generated loader in both.
-4. `tsc --noEmit` in strict mode for the Workers. Types come from `@cloudflare/workers-types` and from the module generated in step 3, so step 3 must run first.
-5. `bun test` for the adapters, against the real generated module.
+3. Build the WebAssembly module from the locked crate, for example with `wasm-pack build --release --target web`. Do not use the default `bundler` target: its loader expects instantiated exports, but Workers import a `.wasm` file as a `WebAssembly.Module`, so the Worker fails to start. The `web` target's `initSync` accepts that module.
+4. `tsc --noEmit` in strict mode for the Workers. Types come from `@cloudflare/workers-types` and from the module generated in step 3, so step 3 must run first. Declare `*.wasm` files as shown below.
+5. `bun test --preload ./workers/wasm-preload.ts` for the adapters, against the real generated module.
 6. Bundle each Worker locally, or run `wrangler deploy --dry-run`. Tracked configuration uses placeholder IDs.
 
 Use fakes for bindings in tests. Do not read a live account to type-check.
+
+Bun imports a `.wasm` file as a path. This preload gives tests the same module that Workers get:
+
+```ts
+import { plugin } from "bun";
+
+// Workers import a .wasm file as a WebAssembly.Module. Make Bun do the same.
+plugin({
+  name: "wasm-module",
+  setup(build) {
+    build.onLoad({ filter: /\.wasm$/ }, async ({ path }) => ({
+      loader: "object",
+      exports: { default: new WebAssembly.Module(await Bun.file(path).arrayBuffer()) },
+    }));
+  },
+});
+```
+
+TypeScript needs one declaration, for example in `workers/wasm.d.ts`:
+
+```ts
+declare module "*.wasm" {
+  const module: WebAssembly.Module;
+  export default module;
+}
+```
 
 ## What the checks must prove
 
