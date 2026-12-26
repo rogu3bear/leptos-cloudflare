@@ -13,7 +13,7 @@ use crate::ui::{
 #[component]
 pub fn Demo() -> impl IntoView {
     view! {
-        <h1>"Rust/UI components"</h1>
+        <h1 class="mb-6">"Rust/UI components"</h1>
         <div class="grid gap-6">
             <Counter/>
             <About/>

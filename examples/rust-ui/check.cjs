@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Check the demo page of a running local preview: node check.cjs <origin>
 const assert = require('node:assert/strict');
-const { chromium } = require('@playwright/test');
+const { webkit } = require('@playwright/test');
 
 (async () => {
   const url = new URL('/ui', process.argv[2]).href;
@@ -13,7 +13,7 @@ const { chromium } = require('@playwright/test');
   }
   assert(!/\sstyle=/.test(html), 'The content security policy blocks style attributes');
 
-  const browser = await chromium.launch();
+  const browser = await webkit.launch();
   try {
     const page = await browser.newPage();
     const problems = [];
@@ -26,6 +26,13 @@ const { chromium } = require('@playwright/test');
     await page.getByRole('button', { name: 'Clicked' }).click();
     assert.match(await page.getByRole('button', { name: 'Clicked' }).innerText(), /1/);
 
+    // Outline buttons inherit their text color, which must not be the filled button's.
+    const color = element => getComputedStyle(element).color;
+    const text = await page.locator('h1').evaluate(color);
+    for (const name of ['Reset', 'Open dialog']) {
+      assert.equal(await page.getByRole('button', { name }).evaluate(color), text, `${name} is hard to read`);
+    }
+
     await page.getByRole('button', { name: 'Open dialog' }).click();
     const dialog = page.getByRole('dialog', { name: 'About this dialog' });
     await dialog.waitFor();
@@ -35,8 +42,9 @@ const { chromium } = require('@playwright/test');
     await page.getByLabel('Name').fill('Ada');
     await page.getByRole('button', { name: 'Send' }).click();
     await page.getByText('Name accepted.').waitFor();
-    if (process.argv[3]) await page.screenshot({ path: process.argv[3], fullPage: true });
     assert.deepEqual(problems, []);
+    // Playwright adds its own style element for a screenshot, so take it last.
+    if (process.argv[3]) await page.screenshot({ path: process.argv[3], fullPage: true });
   } finally {
     await browser.close();
   }

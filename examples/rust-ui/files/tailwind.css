@@ -28,4 +28,6 @@
 
 @layer base {
   * { border-color: light-dark(#c9d5d1, #3b514b); }
+  /* Outline and Ghost buttons inherit their text color; the template's is for a filled button. */
+  button { color: inherit; }
 }
