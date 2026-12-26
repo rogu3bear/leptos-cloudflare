@@ -8,6 +8,8 @@ Use ordinary links, explicit POST actions, server-side validation and local redi
 
 Edit `scripts/browser/application-check.cjs` to exercise a real outcome. The default document test expects one main landmark and a visible first-level heading. Set `LEPTOS_BOUNDARY_DOCUMENT_PATH` to a local route if the primary page moves.
 
+For operator screens, sign-in, extra bindings or extra Workers, follow [extending the template](extensions.md). For rules shared with a TypeScript Worker, follow [domain crates](domain-crates.md).
+
 ## Pages preview
 
 Build from the repository root using [the local setup](../README.md). Use an empty Pages output directory. The Pages working directory has its own local D1 state.
